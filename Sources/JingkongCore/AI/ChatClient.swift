@@ -1,0 +1,111 @@
+import Foundation
+
+public struct ChatMessage: Codable, Sendable, Hashable {
+    public var role: String
+    public var content: String
+    public init(role: String, content: String) {
+        self.role = role
+        self.content = content
+    }
+    public static func system(_ s: String) -> ChatMessage { .init(role: "system", content: s) }
+    public static func user(_ s: String) -> ChatMessage { .init(role: "user", content: s) }
+}
+
+public enum AIError: LocalizedError, Sendable {
+    case notConfigured
+    case badURL
+    case http(Int, String)
+    case badResponse(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .notConfigured: "没有找到 AI 密钥。请在 ~/.env 里配置 DEEPSEEK_API 或 OPENAI_API_KEY。"
+        case .badURL: "AI 接口地址不正确"
+        case .http(let code, let body): "AI 接口返回 \(code)：\(body.prefix(200))"
+        case .badResponse(let s): "无法解析 AI 返回：\(s.prefix(200))"
+        }
+    }
+}
+
+/// OpenAI 兼容的 Chat Completions 客户端，支持流式输出。
+public struct ChatClient: Sendable {
+    public var config: AIConfig
+    public var session: URLSession
+
+    public init(config: AIConfig, session: URLSession = .shared) {
+        self.config = config
+        self.session = session
+    }
+
+    struct Body: Encodable {
+        var model: String
+        var messages: [ChatMessage]
+        var stream: Bool
+        var temperature: Double
+        var response_format: [String: String]?
+    }
+
+    func request(_ messages: [ChatMessage], stream: Bool, json: Bool) throws -> URLRequest {
+        guard let url = config.chatCompletionsURL else { throw AIError.badURL }
+        var req = URLRequest(url: url, timeoutInterval: 120)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("Bearer \(config.apiKey)", forHTTPHeaderField: "Authorization")
+        req.httpBody = try JSONEncoder().encode(Body(
+            model: config.model, messages: messages, stream: stream, temperature: 0.3,
+            response_format: json ? ["type": "json_object"] : nil))
+        return req
+    }
+
+    public func complete(_ messages: [ChatMessage], json: Bool = false) async throws -> String {
+        let (data, response) = try await session.data(for: request(messages, stream: false, json: json))
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard code == 200 else { throw AIError.http(code, String(decoding: data, as: UTF8.self)) }
+        struct R: Decodable {
+            struct C: Decodable { struct M: Decodable { var content: String? }; var message: M }
+            var choices: [C]
+        }
+        guard let text = (try? JSONDecoder().decode(R.self, from: data))?.choices.first?.message.content else {
+            throw AIError.badResponse(String(decoding: data, as: UTF8.self))
+        }
+        return text
+    }
+
+    /// 逐段返回增量文本
+    public func stream(_ messages: [ChatMessage]) -> AsyncThrowingStream<String, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    let (bytes, response) = try await session.bytes(for: request(messages, stream: true, json: false))
+                    let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+                    guard code == 200 else {
+                        var body = ""
+                        for try await line in bytes.lines { body += line; if body.count > 500 { break } }
+                        throw AIError.http(code, body)
+                    }
+                    for try await line in bytes.lines {
+                        if let delta = Self.parseSSELine(line) { continuation.yield(delta) }
+                        if line == "data: [DONE]" { break }
+                    }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    static func parseSSELine(_ line: String) -> String? {
+        guard line.hasPrefix("data:") else { return nil }
+        let payload = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
+        guard payload != "[DONE]", let data = payload.data(using: .utf8) else { return nil }
+        struct Chunk: Decodable {
+            struct C: Decodable { struct D: Decodable { var content: String? }; var delta: D }
+            var choices: [C]
+        }
+        guard let chunk = try? JSONDecoder().decode(Chunk.self, from: data),
+              let text = chunk.choices.first?.delta.content, !text.isEmpty else { return nil }
+        return text
+    }
+}

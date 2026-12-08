@@ -1,0 +1,45 @@
+# 架构
+
+```text
+Sources/
+├── JingkongCore/          纯 Swift，可测试，不依赖界面
+│   ├── Models/            CleanItem、ScanReport、JSONValue
+│   ├── Rules/             CleanRule（规则数据）和 BuiltinRules（内置规则）
+│   ├── Scan/              DiskUsage（fts 统计）、JunkScanner、大文件 / 项目产物 / 空间透镜
+│   ├── Clean/             SafetyPolicy（删除前的安全闸）、Cleaner（清理与撤销）
+│   ├── Apps/              AppInventory、LeftoverFinder（卸载与残留）
+│   ├── Schedule/          ScheduledTask、ScheduleRunner（定时清理）
+│   ├── AI/                .env 解析、OpenAI 兼容客户端、CleanAdvisor
+│   └── Support/           存储（原子写入）、权限检测、格式化
+├── Jingkong/              SwiftUI 应用（AppModel + Views）
+└── JingkongCLI/           命令行 jingkong
+```
+
+## 扫描流程
+
+1. `JunkScanner` 按规则顺序列出候选路径。越具体的规则越靠前；被认领的路径（以及包含它的父目录）不会再被后面的通用规则统计，避免重复。
+2. 候选路径并发交给 `DiskUsage.allocatedSize` 统计。`DiskUsage` 用 `fts(3)`，`FTS_PHYSICAL | FTS_XDEV`：不跟随符号链接，不跨卷，硬链接按 inode 去重，按 `st_blocks` 计算实际占用。
+3. 生成 `ScanReport`，`safe` 级别默认勾选。
+
+## 清理流程
+
+所有清理入口（智能扫描、卸载、大文件、空间透镜、定时任务、CLI、AI 建议）最终都调用 `Cleaner.clean`：
+
+1. 每个路径先过 `SafetyPolicy.check`。
+2. 默认 `FileManager.trashItem` 移到废纸篓并记下废纸篓里的位置；废纸篓条目或用户选了直接删除时才 `removeItem`。
+3. 生成 `CleanRecord` 写进 `history.json`，`Cleaner.undo` 按记录放回原处。
+
+`/Applications` 里不属于当前用户的应用会退回 `NSWorkspace.recycle`，由系统请求授权。
+
+## AI
+
+- `AIConfig.resolve` 按 `JINGKONG_AI_*` → `OPENAI_*` → `DEEPSEEK_*` 的顺序从 `.env` 读配置。
+- `ChatClient` 是最小的 Chat Completions 客户端，支持 SSE 流式输出和 JSON 模式。
+- `CleanAdvisor` 负责组织提示词：路径里的个人目录替换为 `~`。AI 建议转成 `SelectionPatch`，只作用在扫描结果里真实存在的条目上，界面保留应用前的勾选用于撤销。AI 不能直接删除任何东西。
+
+## 定时清理
+
+- 任务存在 `schedules.json`。到期判断：`lastRun + 频率间隔 <= 现在`。
+- 应用打开时每 10 分钟检查一次。
+- 开启后台运行后，应用通过 `SMAppService.agent` 注册包内的 `Contents/Library/LaunchAgents/app.jingkong.mac.schedule.plist`，由 launchd 每 30 分钟执行 `jingkong schedule run`。此时应用内的检查会让给后台。
+- 智能扫描任务只清理 `safe` 且非废纸篓的条目；文件夹任务的每个匹配项都过 `SafetyPolicy`，递归模式只删文件不删文件夹。
