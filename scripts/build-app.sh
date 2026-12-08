@@ -35,6 +35,8 @@ cp "$BIN" "$APP/Contents/MacOS/Whisk"
 cp "$CLI_BIN" "$APP/Contents/Helpers/whisk"
 cp "$CLI_BIN" "$PWD/dist/whisk-cli"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+# 本地化显示名：中文系统显示「轻扫」，英文系统显示「Whisk」，聚焦里两个名字都能搜到
+cp -R Resources/zh-Hans.lproj Resources/en.lproj "$APP/Contents/Resources/"
 mkdir -p "$APP/Contents/Library/LaunchAgents"
 cp Resources/LaunchAgents/*.plist "$APP/Contents/Library/LaunchAgents/"
 

@@ -10,7 +10,8 @@
 <key>CFBundleShortVersionString</key><string>__VERSION__</string>
 <key>CFBundleVersion</key><string>__VERSION__</string>
 <key>CFBundleDevelopmentRegion</key><string>zh-Hans</string>
-<key>CFBundleLocalizations</key><array><string>zh-Hans</string></array>
+<key>CFBundleLocalizations</key><array><string>zh-Hans</string><string>en</string></array>
+<key>LSHasLocalizedDisplayName</key><true/>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>LSArchitecturePriority</key><array><string>arm64</string></array>
 <key>LSRequiresNativeExecution</key><true/>
