@@ -102,7 +102,7 @@ public enum DiskUsage {
     }
 }
 
-public struct VolumeInfo: Sendable {
+public struct VolumeInfo: Sendable, Equatable {
     public var total: Int64
     public var available: Int64
     public var used: Int64 { total - available }

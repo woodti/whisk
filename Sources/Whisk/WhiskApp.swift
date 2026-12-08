@@ -19,9 +19,11 @@ struct WhiskApp: App {
                 .environment(model)
         }
 
+        // 只在值真的变了才写回：@Observable 对相同值的赋值也会发通知，
+        // 无条件写回会让 App.body 和 MenuBarExtra 互相触发，无限递归更新直到崩溃。
         MenuBarExtra(isInserted: Binding(
             get: { model.settings.showMenuBarExtra },
-            set: { model.settings.showMenuBarExtra = $0 }
+            set: { if model.settings.showMenuBarExtra != $0 { model.settings.showMenuBarExtra = $0 } }
         )) {
             MenuBarContent()
                 .environment(model)

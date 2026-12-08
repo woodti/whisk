@@ -125,9 +125,12 @@ final class AppModel {
             : nil
     }
 
+    /// 只在值变化时赋值，避免无谓地触发界面更新
     func refreshSystemState() {
-        volume = VolumeInfo.forHome()
-        hasFullDiskAccess = Permissions.hasFullDiskAccess()
+        let v = VolumeInfo.forHome()
+        if v != volume { volume = v }
+        let fda = Permissions.hasFullDiskAccess()
+        if fda != hasFullDiskAccess { hasFullDiskAccess = fda }
     }
 
     func short(_ path: String) -> String { PathTools.abbreviate(path, home: home) }
