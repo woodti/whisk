@@ -1,6 +1,6 @@
 # 数据格式
 
-所有数据存在 `~/Library/Application Support/Jingkong/`，JSON，原子写入。每个文件都带 `schemaVersion`，并有 `metadata` 扩展字段。解码时缺失的字段使用默认值，所以新版本总能读旧数据。
+所有数据存在 `~/Library/Application Support/Whisk/`，JSON，原子写入。每个文件都带 `schemaVersion`，并有 `metadata` 扩展字段。解码时缺失的字段使用默认值，所以新版本总能读旧数据。
 
 | 文件 | 内容 |
 | --- | --- |
@@ -42,7 +42,7 @@
 
 `kind`：`smartScan` | `folder`；`frequency`：`hourly` | `daily` | `weekly` | `monthly`。
 
-## ScanReport（`jingkong scan --json`）
+## ScanReport（`whisk scan --json`）
 
 ```json
 { "schemaVersion": 1, "createdAt": "…", "items": [CleanItem], "skipped": [{ "path": "…", "reason": "…" }], "metadata": {} }

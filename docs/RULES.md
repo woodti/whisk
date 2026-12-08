@@ -1,6 +1,6 @@
 # 清理规则
 
-规则是纯数据。内置规则在 [`BuiltinRules.swift`](../Sources/JingkongCore/Rules/BuiltinRules.swift)，你也可以在 `~/Library/Application Support/Jingkong/rules.json` 里添加自己的规则（设置 › 通用 › 自定义规则）。同 ID 的用户规则会覆盖内置规则。
+规则是纯数据。内置规则在 [`BuiltinRules.swift`](../Sources/WhiskCore/Rules/BuiltinRules.swift)，你也可以在 `~/Library/Application Support/Whisk/rules.json` 里添加自己的规则（设置 › 通用 › 自定义规则）。同 ID 的用户规则会覆盖内置规则。
 
 ```json
 {

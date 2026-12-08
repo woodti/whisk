@@ -7,14 +7,14 @@
 
 ```bash
 swift test
-swift run jingkong-cli scan
-./scripts/build-app.sh && open dist/Jingkong.app
+swift run whisk-cli scan
+./scripts/build-app.sh && open dist/Whisk.app
 ```
 
 ## 原则
 
 1. **安全第一**：任何删除都必须经过 `SafetyPolicy`。新增规则拿不准时标 `caution`。
-2. **Core 不依赖界面**：扫描、清理、AI 都放在 `JingkongCore`，带测试；应用和命令行只是外壳。
+2. **Core 不依赖界面**：扫描、清理、AI 都放在 `WhiskCore`，带测试；应用和命令行只是外壳。
 3. **本地优先**：不加遥测；AI 只发路径和大小，不发文件内容；不提交 `.env` 和任何密钥。
 4. **原生**：SwiftUI + 系统控件，遵循 macOS HIG。
 

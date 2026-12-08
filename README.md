@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/icon.png" width="112" alt="净空图标">
+  <img src="docs/icon.png" width="112" alt="轻扫图标">
 </p>
 
-<h1 align="center">净空</h1>
+<h1 align="center">轻扫 · Whisk</h1>
 
 <p align="center">
   <b>开源、纯 Swift 的 Apple Silicon Mac 清理工具，会用 AI 告诉你「这个能不能删」。</b><br>
@@ -19,17 +19,17 @@
 
 ---
 
-Mac 硬盘又满了？净空帮你找出能安全删掉的东西：应用缓存、Xcode 和各种包管理器的垃圾、浏览器缓存、旧安装包、卸载不干净的应用残留、几个月没碰过的 `node_modules`……
+Mac 硬盘又满了？轻扫帮你找出能安全删掉的东西：应用缓存、Xcode 和各种包管理器的垃圾、浏览器缓存、旧安装包、卸载不干净的应用残留、几个月没碰过的 `node_modules`……
 
 和其他清理工具不同的地方：
 
-- **安全第一**：默认移到废纸篓，每次清理都有记录，一键放回原处；所有删除都要经过[安全闸](Sources/JingkongCore/Clean/SafetyPolicy.swift)，文稿、钥匙串、iCloud、照片图库永远不碰；不需要管理员密码。
+- **安全第一**：默认移到废纸篓，每次清理都有记录，一键放回原处；所有删除都要经过[安全闸](Sources/WhiskCore/Clean/SafetyPolicy.swift)，文稿、钥匙串、iCloud、照片图库永远不碰；不需要管理员密码。
 - **看不懂就问 AI**：任何文件夹右键「问 AI：这是什么？」，或者让 AI 审一遍扫描结果自动调整勾选（可撤销）。支持任意 OpenAI 兼容接口，默认 DeepSeek。只发送路径和大小，从不上传文件内容。
 - **为开发者准备**：Xcode DerivedData / Archives / 设备支持文件 / 模拟器、npm / pnpm / yarn / bun / pip / uv / Cargo / Go / Gradle / CocoaPods / Homebrew / Hugging Face 缓存，以及项目里的 `node_modules`、`.build`、`target`、`.venv`。
 - **快**：基于 `fts(3)` 的并发目录统计，按实际占用的磁盘块计算（和访达一致），硬链接只算一次。
 - **纯原生**：Swift 6 + SwiftUI，没有 Electron、没有 WebView，安装包只有几 MB。
 - **规则即数据**：清理规则是 JSON，可以自己加，也欢迎 PR。
-- **命令行和应用共用一套核心**：`jingkong scan --json` 方便写脚本或接 AI Agent。
+- **命令行和应用共用一套核心**：`whisk scan --json` 方便写脚本或接 AI Agent。
 
 ## 功能
 
@@ -53,34 +53,34 @@ Mac 硬盘又满了？净空帮你找出能安全删掉的东西：应用缓存�
 要求 macOS 26 及以上、Apple Silicon。
 
 ```bash
-brew install --cask woodti/tap/jingkong
+brew install --cask woodti/tap/whisk
 ```
 
 或者从 [Releases](../../releases) 下载 DMG。也可以自己构建：
 
 ```bash
-git clone <repo> jingkong && cd jingkong
+git clone https://github.com/woodti/whisk.git && cd whisk
 ./scripts/install.sh   # 构建、签名、安装到 /Applications，并链接命令行工具
 ```
 
-首次使用建议在「系统设置 › 隐私与安全性 › 完全磁盘访问权限」里打开净空，否则扫描不到废纸篓、邮件和 Safari 缓存。
+首次使用建议在「系统设置 › 隐私与安全性 › 完全磁盘访问权限」里打开轻扫，否则扫描不到废纸篓、邮件和 Safari 缓存。
 
 ## 命令行
 
-应用包里带了命令行工具（`Contents/Helpers/jingkong`），`install.sh` 会把它链接到 PATH。
+应用包里带了命令行工具（`Contents/Helpers/whisk`），`install.sh` 会把它链接到 PATH。
 
 ```bash
-jingkong scan                    # 扫描
-jingkong clean                   # 预演，看看会清理什么
-jingkong clean --yes             # 清理可放心的项目（移到废纸篓）
-jingkong advise                  # 让 AI 逐项给建议
-jingkong explain ~/Library/Caches/Homebrew
-jingkong uninstall "Some App" --yes
-jingkong projects ~/code         # 找 node_modules 等
-jingkong large --min 1GB
-jingkong du ~/Library
-jingkong schedule                # 查看定时任务
-jingkong history && jingkong undo
+whisk scan                    # 扫描
+whisk clean                   # 预演，看看会清理什么
+whisk clean --yes             # 清理可放心的项目（移到废纸篓）
+whisk advise                  # 让 AI 逐项给建议
+whisk explain ~/Library/Caches/Homebrew
+whisk uninstall "Some App" --yes
+whisk projects ~/code         # 找 node_modules 等
+whisk large --min 1GB
+whisk du ~/Library
+whisk schedule                # 查看定时任务
+whisk history && whisk undo
 ```
 
 所有列表命令都支持 `--json`。
@@ -98,10 +98,10 @@ OPENAI_API_KEY=...
 OPENAI_BASE_URL=http://localhost:11434/v1
 OPENAI_MODEL=qwen3
 
-# 或者净空专用
-JINGKONG_AI_KEY=...
-JINGKONG_AI_BASE_URL=https://api.deepseek.com
-JINGKONG_AI_MODEL=deepseek-flash
+# 或者轻扫专用
+WHISK_AI_KEY=...
+WHISK_AI_BASE_URL=https://api.deepseek.com
+WHISK_AI_MODEL=deepseek-flash
 ```
 
 接口地址和模型也可以在「设置 › AI」里覆盖。AI 只会收到路径（个人目录显示为 `~`）、大小、修改日期和文件夹里的文件名。
@@ -118,8 +118,8 @@ JINGKONG_AI_MODEL=deepseek-flash
 
 ```bash
 swift test                     # 运行测试
-swift run jingkong-cli scan    # 运行命令行
-./scripts/build-app.sh         # 打包 dist/Jingkong.app 和 DMG
+swift run whisk-cli scan    # 运行命令行
+./scripts/build-app.sh         # 打包 dist/Whisk.app 和 DMG
 ```
 
 架构见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，数据格式见 [docs/DATA_FORMAT.md](docs/DATA_FORMAT.md)。最简单的贡献方式是[添加一条清理规则](docs/RULES.md)。

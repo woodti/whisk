@@ -2,7 +2,7 @@
 
 ```text
 Sources/
-├── JingkongCore/          纯 Swift，可测试，不依赖界面
+├── WhiskCore/          纯 Swift，可测试，不依赖界面
 │   ├── Models/            CleanItem、ScanReport、JSONValue
 │   ├── Rules/             CleanRule（规则数据）和 BuiltinRules（内置规则）
 │   ├── Scan/              DiskUsage（fts 统计）、JunkScanner、大文件 / 项目产物 / 空间透镜
@@ -11,8 +11,8 @@ Sources/
 │   ├── Schedule/          ScheduledTask、ScheduleRunner（定时清理）
 │   ├── AI/                .env 解析、OpenAI 兼容客户端、CleanAdvisor
 │   └── Support/           存储（原子写入）、权限检测、格式化
-├── Jingkong/              SwiftUI 应用（AppModel + Views）
-└── JingkongCLI/           命令行 jingkong
+├── Whisk/              SwiftUI 应用（AppModel + Views）
+└── WhiskCLI/           命令行 whisk
 ```
 
 ## 扫描流程
@@ -33,7 +33,7 @@ Sources/
 
 ## AI
 
-- `AIConfig.resolve` 按 `JINGKONG_AI_*` → `OPENAI_*` → `DEEPSEEK_*` 的顺序从 `.env` 读配置。
+- `AIConfig.resolve` 按 `WHISK_AI_*` → `OPENAI_*` → `DEEPSEEK_*` 的顺序从 `.env` 读配置。
 - `ChatClient` 是最小的 Chat Completions 客户端，支持 SSE 流式输出和 JSON 模式。
 - `CleanAdvisor` 负责组织提示词：路径里的个人目录替换为 `~`。AI 建议转成 `SelectionPatch`，只作用在扫描结果里真实存在的条目上，界面保留应用前的勾选用于撤销。AI 不能直接删除任何东西。
 
@@ -41,5 +41,5 @@ Sources/
 
 - 任务存在 `schedules.json`。到期判断：`lastRun + 频率间隔 <= 现在`。
 - 应用打开时每 10 分钟检查一次。
-- 开启后台运行后，应用通过 `SMAppService.agent` 注册包内的 `Contents/Library/LaunchAgents/app.jingkong.mac.schedule.plist`，由 launchd 每 30 分钟执行 `jingkong schedule run`。此时应用内的检查会让给后台。
+- 开启后台运行后，应用通过 `SMAppService.agent` 注册包内的 `Contents/Library/LaunchAgents/app.whisk.mac.schedule.plist`，由 launchd 每 30 分钟执行 `whisk schedule run`。此时应用内的检查会让给后台。
 - 智能扫描任务只清理 `safe` 且非废纸篓的条目；文件夹任务的每个匹配项都过 `SafetyPolicy`，递归模式只删文件不删文件夹。

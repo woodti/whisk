@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds dist/Jingkong.app and dist/Jingkong-<version>-arm64.dmg for Apple Silicon (macOS 26+).
+# Builds dist/Whisk.app and dist/Whisk-<version>-arm64.dmg for Apple Silicon (macOS 26+).
 #
 # Signing priority:
 #   SIGN_IDENTITY env -> first "Developer ID Application" certificate in Keychain -> ad-hoc ("-")
@@ -15,7 +15,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 VERSION="${VERSION:-0.1.0}"
-export CLANG_MODULE_CACHE_PATH="${CLANG_MODULE_CACHE_PATH:-/tmp/jingkong-clang-cache}"
+export CLANG_MODULE_CACHE_PATH="${CLANG_MODULE_CACHE_PATH:-/tmp/whisk-clang-cache}"
 
 mkdir -p Resources docs dist
 if [ ! -f Resources/AppIcon.icns ]; then
@@ -24,16 +24,16 @@ fi
 
 swift build --disable-sandbox -c release --arch arm64
 BIN_DIR="$(swift build --disable-sandbox -c release --arch arm64 --show-bin-path)"
-BIN="$BIN_DIR/Jingkong"
-CLI_BIN="$BIN_DIR/jingkong-cli"
-APP="$PWD/dist/Jingkong.app"
+BIN="$BIN_DIR/Whisk"
+CLI_BIN="$BIN_DIR/whisk-cli"
+APP="$PWD/dist/Whisk.app"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Helpers" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/Jingkong"
-# The `jingkong` command lives in Contents/Helpers so it never collides with Contents/MacOS/Jingkong on case-insensitive APFS.
-cp "$CLI_BIN" "$APP/Contents/Helpers/jingkong"
-cp "$CLI_BIN" "$PWD/dist/jingkong-cli"
+cp "$BIN" "$APP/Contents/MacOS/Whisk"
+# The `whisk` command lives in Contents/Helpers so it never collides with Contents/MacOS/Whisk on case-insensitive APFS.
+cp "$CLI_BIN" "$APP/Contents/Helpers/whisk"
+cp "$CLI_BIN" "$PWD/dist/whisk-cli"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 mkdir -p "$APP/Contents/Library/LaunchAgents"
 cp Resources/LaunchAgents/*.plist "$APP/Contents/Library/LaunchAgents/"
@@ -48,7 +48,7 @@ SIGN=(codesign --force --sign "$IDENTITY")
 [ "$IDENTITY" != "-" ] && SIGN+=(--options runtime --timestamp)
 
 # Inside-out signing: helper CLI first, then the outer .app bundle
-"${SIGN[@]}" "$APP/Contents/Helpers/jingkong"
+"${SIGN[@]}" "$APP/Contents/Helpers/whisk"
 "${SIGN[@]}" "$APP"
 codesign --verify --strict --deep "$APP"
 echo "Signed $APP with: $IDENTITY"
@@ -72,7 +72,7 @@ notarize() {
 }
 
 if [ "${NOTARIZE:-0}" = 1 ]; then
-  ZIP="$(mktemp -d)/Jingkong.zip"
+  ZIP="$(mktemp -d)/Whisk.zip"
   ditto -c -k --keepParent "$APP" "$ZIP"
   notarize "$ZIP"
   xcrun stapler staple -q "$APP"
@@ -81,13 +81,13 @@ if [ "${NOTARIZE:-0}" = 1 ]; then
 fi
 
 if [ "${BUILD_DMG:-1}" = 1 ]; then
-  DMG="$PWD/dist/Jingkong-${VERSION}-arm64.dmg"
+  DMG="$PWD/dist/Whisk-${VERSION}-arm64.dmg"
   STAGE="$(mktemp -d)"
   trap 'rm -rf "$STAGE"' EXIT
-  ditto "$APP" "$STAGE/Jingkong.app"
+  ditto "$APP" "$STAGE/Whisk.app"
   ln -s /Applications "$STAGE/Applications"
   rm -f "$DMG"
-  hdiutil create -quiet -volname "净空 $VERSION" -srcfolder "$STAGE" -format UDZO -ov "$DMG"
+  hdiutil create -quiet -volname "轻扫 $VERSION" -srcfolder "$STAGE" -format UDZO -ov "$DMG"
   [ "$IDENTITY" != "-" ] && codesign --force --sign "$IDENTITY" --timestamp "$DMG"
   if [ "${NOTARIZE:-0}" = 1 ]; then
     notarize "$DMG"
