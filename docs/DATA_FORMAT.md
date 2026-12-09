@@ -36,11 +36,16 @@
   "id": "UUID", "name": "清理下载里的旧安装包", "enabled": true,
   "kind": "folder", "frequency": "weekly",
   "folderPath": "~/Downloads", "pattern": "*.dmg, *.pkg", "recursive": false, "minAgeDays": 14,
-  "mode": "trash", "lastRun": "2026-12-08T06:00:00Z", "lastFreedBytes": 123, "lastMessage": "…", "metadata": {}
+  "mode": "trash", "hour": 10, "minute": 0, "weekday": 2, "dayOfMonth": 1, "createdAt": "2026-12-08T06:00:00Z",
+  "lastRun": "2026-12-08T06:00:00Z", "lastFreedBytes": 123, "lastMessage": "…", "metadata": {}
 }
 ```
 
 `kind`：`smartScan` | `folder`；`frequency`：`hourly` | `daily` | `weekly` | `monthly`。
+
+运行时刻：每小时只看 `minute`；每天看 `hour:minute`；每周再看 `weekday`（1 = 周日 … 7 = 周六）；每月再看 `dayOfMonth`（1–28）。
+下次运行 = `max(lastRun, createdAt)` 之后的第一个预定时刻。错过的（电脑睡眠或关机）醒来后补跑一次，不会连补多次。
+旧数据没有这些字段时按每天/每周一/每月 1 日 10:00 处理。
 
 ## ScanReport（`whisk scan --json`）
 

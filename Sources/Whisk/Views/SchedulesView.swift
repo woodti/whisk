@@ -44,6 +44,7 @@ struct SchedulesView: View {
                 Button(t.name) {
                     var copy = t
                     copy.id = UUID()
+                    copy.createdAt = .now
                     editing = copy
                 }
             }
@@ -79,7 +80,7 @@ struct SchedulesView: View {
 
     var agentHint: String {
         switch model.backgroundAgentStatus {
-        case .enabled: "已作为登录项在后台运行，每 30 分钟检查一次到期任务。"
+        case .enabled: "已作为登录项在后台运行，每 10 分钟检查一次，到点就运行。"
         case .requiresApproval: "需要在「系统设置 › 通用 › 登录项」里允许轻扫。"
         default: "关闭时只在轻扫打开期间运行。开启后会添加一个后台登录项。"
         }
@@ -112,7 +113,7 @@ struct SchedulesView: View {
                     .truncationMode(.middle)
                 Text(statusLine(task))
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
             }
             Spacer()
             if model.runningScheduleIDs.contains(task.id) {
@@ -133,17 +134,35 @@ struct SchedulesView: View {
 
     func statusLine(_ task: ScheduledTask) -> String {
         var parts: [String] = []
+        if task.enabled {
+            parts.append(task.isDue() ? "下次：马上补跑（错过了预定时间）" : "下次：\(ScheduleTime.format(task.nextRun()))")
+        } else {
+            parts.append("已暂停")
+        }
         if let last = task.lastRun {
-            parts.append("上次 \(last.relativeText)：\(task.lastMessage ?? "")")
+            parts.append("上次 \(ScheduleTime.format(last))：\(task.lastMessage ?? "")")
         } else {
             parts.append("还没运行过")
         }
-        if task.enabled { parts.append("下次 \(task.nextRun().formatted(date: .abbreviated, time: .shortened))") }
         return parts.joined(separator: " · ")
     }
 }
 
 /// 新建 / 编辑定时任务，带预览
+enum ScheduleTime {
+    /// 「今天 10:00」「明天 10:00」「12月15日 周一 10:00」
+    static func format(_ date: Date, now: Date = .now) -> String {
+        let cal = Calendar.current
+        let time = date.formatted(date: .omitted, time: .shortened)
+        if cal.isDateInToday(date) { return "今天 \(time)" }
+        if cal.isDateInTomorrow(date) { return "明天 \(time)" }
+        if cal.isDateInYesterday(date) { return "昨天 \(time)" }
+        let sameYear = cal.component(.year, from: date) == cal.component(.year, from: now)
+        let day = date.formatted(sameYear ? .dateTime.month().day().weekday() : .dateTime.year().month().day().weekday())
+        return "\(day) \(time)"
+    }
+}
+
 struct ScheduleEditor: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -179,6 +198,11 @@ struct ScheduleEditor: View {
                 Picker("频率", selection: $task.frequency) {
                     ForEach(ScheduledTask.Frequency.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
+                timeFields
+                LabeledContent("下次运行") {
+                    Text(ScheduleTime.format(nextRunPreview))
+                        .foregroundStyle(.secondary)
+                }
                 Picker("清理方式", selection: $task.mode) {
                     ForEach(CleanMode.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
@@ -208,7 +232,7 @@ struct ScheduleEditor: View {
                 Button("取消") { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Button("保存") {
-                    model.upsertSchedule(task)
+                    model.upsertSchedule(savedTask)
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
@@ -220,6 +244,51 @@ struct ScheduleEditor: View {
         .frame(width: 600, height: 640)
         .task { runPreview() }
     }
+
+    @ViewBuilder var timeFields: some View {
+        switch task.frequency {
+        case .hourly:
+            Picker("在第几分钟", selection: $task.minute) {
+                ForEach(Array(stride(from: 0, through: 55, by: 5)), id: \.self) { Text("第 \($0) 分").tag($0) }
+            }
+        case .daily:
+            timePicker
+        case .weekly:
+            Picker("星期", selection: $task.weekday) {
+                // 从周一排到周日
+                ForEach([2, 3, 4, 5, 6, 7, 1], id: \.self) { Text(ScheduledTask.weekdayName($0)).tag($0) }
+            }
+            timePicker
+        case .monthly:
+            Picker("日期", selection: $task.dayOfMonth) {
+                ForEach(1...28, id: \.self) { Text("\($0) 日").tag($0) }
+            }
+            timePicker
+        }
+    }
+
+    var timePicker: some View {
+        DatePicker("时间", selection: Binding(
+            get: { Calendar.current.date(bySettingHour: task.hour, minute: task.minute, second: 0, of: .now) ?? .now },
+            set: {
+                let c = Calendar.current.dateComponents([.hour, .minute], from: $0)
+                task.hour = c.hour ?? 10
+                task.minute = c.minute ?? 0
+            }
+        ), displayedComponents: .hourAndMinute)
+    }
+
+    /// 改了运行时刻，就从现在开始重新算，不会因为新时刻早于现在而立刻跑一次
+    var savedTask: ScheduledTask {
+        var t = task
+        let old = model.schedules.first { $0.id == task.id }
+        if old == nil || old!.matchComponents != task.matchComponents || old!.frequency != task.frequency || !(old!.enabled) {
+            t.createdAt = .now
+        }
+        return t
+    }
+
+    var nextRunPreview: Date { savedTask.nextRun() }
 
     @ViewBuilder var previewSection: some View {
         if previewing {

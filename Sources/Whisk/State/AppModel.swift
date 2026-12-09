@@ -112,8 +112,8 @@ final class AppModel {
     init() {
         refreshAI()
         backgroundAgentStatus = Self.agent.status
-        // 应用打开时每 10 分钟检查一次到期任务（后台登录项开启时交给它）
-        scheduleTimer = Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { _ in
+        // 应用打开时每分钟检查一次到期任务（后台登录项开启时交给它）
+        scheduleTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in
             Task { @MainActor in self.runDueSchedules() }
         }
         Task { runDueSchedules() }

@@ -216,7 +216,7 @@ case "schedule":
         if jsonOut { printJSON(ScheduleFile(tasks: tasks)); break }
         if tasks.isEmpty { print("还没有定时任务。在轻扫的「定时清理」里添加。") }
         for t in tasks {
-            let next = t.enabled ? "下次 \(t.nextRun().formatted(date: .numeric, time: .shortened))" : "已停用"
+            let next = t.enabled ? "\(t.whenText)，下次 \(t.nextRun().formatted(date: .numeric, time: .shortened))" : "已停用"
             print("\(t.enabled ? "●" : "○") \(pad(t.name, 24)) \(t.summary)  \(next)")
             if let m = t.lastMessage { print("    上次：\(m)") }
         }
