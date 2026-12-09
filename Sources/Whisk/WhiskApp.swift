@@ -80,7 +80,7 @@ struct CleanCommands: Commands {
                 model.startScan()
             }
             .keyboardShortcut("r")
-            Button("让 AI 给建议") { model.requestAdvice() }
+            Button("AI 解读扫描结果") { model.requestAdvice() }
                 .keyboardShortcut("i")
             Divider()
             Button("智能扫描") { model.pane = .smartScan }.keyboardShortcut("1")

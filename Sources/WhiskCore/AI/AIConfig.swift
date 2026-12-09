@@ -22,6 +22,32 @@ public enum EnvFile {
         return result
     }
 
+    /// 在 .env 文本里设置一个变量：已有就替换那一行，没有就追加。其余内容原样保留。
+    public static func upsert(_ text: String, key: String, value: String) -> String {
+        let line = "\(key)=\(value)"
+        var lines = text.components(separatedBy: "\n")
+        if lines.last == "" { lines.removeLast() }
+        var found = false
+        for i in lines.indices {
+            var t = lines[i].trimmingCharacters(in: .whitespaces)
+            if t.hasPrefix("export ") { t = String(t.dropFirst(7)).trimmingCharacters(in: .whitespaces) }
+            if let eq = t.firstIndex(of: "="), t[..<eq].trimmingCharacters(in: .whitespaces) == key {
+                lines[i] = line
+                found = true
+            }
+        }
+        if !found { lines.append(line) }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    /// 把变量写进 ~/.env（原子写入，权限 600，只有当前用户可读）
+    public static func write(key: String, value: String, home: URL = FileManager.default.homeDirectoryForCurrentUser) throws {
+        let url = home.appendingPathComponent(".env")
+        let old = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        try Data(upsert(old, key: key, value: value).utf8).write(to: url, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    }
+
     /// 合并环境：进程环境变量 < ~/.env < ./.env（越靠后优先级越高）
     public static func load(home: URL = FileManager.default.homeDirectoryForCurrentUser,
                             currentDirectory: String = FileManager.default.currentDirectoryPath,

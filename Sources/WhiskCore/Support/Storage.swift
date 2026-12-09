@@ -11,6 +11,9 @@ public enum AppPaths {
     public static func settingsFile(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
         supportDirectory(home: home).appendingPathComponent("settings.json")
     }
+    public static func aiNotesFile(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
+        supportDirectory(home: home).appendingPathComponent("ai-notes.json")
+    }
     public static func userRulesFile(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
         supportDirectory(home: home).appendingPathComponent("rules.json")
     }
@@ -88,6 +91,13 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public var aiBaseURL: String = ""
     public var aiModel: String = ""
     public var aiEnabled: Bool = true
+    /// AI 来源：自动 / 云端 / 本机模型 / Apple 智能
+    public var aiProvider: AIProvider = .auto
+    /// 本机 OpenAI 兼容接口（Ollama 默认 http://localhost:11434/v1）
+    public var aiLocalBaseURL: String = ""
+    public var aiLocalModel: String = ""
+    /// 扫描完成后自动让 AI 解读每一项
+    public var aiAutoReview: Bool = true
     public var showMenuBarExtra: Bool = true
     public var metadata: [String: JSONValue] = [:]
 
@@ -103,6 +113,10 @@ public struct AppSettings: Codable, Sendable, Equatable {
         aiBaseURL = try c.decodeIfPresent(String.self, forKey: .aiBaseURL) ?? ""
         aiModel = try c.decodeIfPresent(String.self, forKey: .aiModel) ?? ""
         aiEnabled = try c.decodeIfPresent(Bool.self, forKey: .aiEnabled) ?? true
+        aiProvider = (try? c.decodeIfPresent(AIProvider.self, forKey: .aiProvider)) ?? .auto
+        aiLocalBaseURL = try c.decodeIfPresent(String.self, forKey: .aiLocalBaseURL) ?? ""
+        aiLocalModel = try c.decodeIfPresent(String.self, forKey: .aiLocalModel) ?? ""
+        aiAutoReview = try c.decodeIfPresent(Bool.self, forKey: .aiAutoReview) ?? true
         showMenuBarExtra = try c.decodeIfPresent(Bool.self, forKey: .showMenuBarExtra) ?? true
         metadata = try c.decodeIfPresent([String: JSONValue].self, forKey: .metadata) ?? [:]
     }

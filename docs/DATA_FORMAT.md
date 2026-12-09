@@ -4,10 +4,35 @@
 
 | 文件 | 内容 |
 | --- | --- |
-| `settings.json` | `AppSettings`：清理方式、白名单、大文件阈值、AI 地址和模型覆盖（不含密钥） |
+| `settings.json` | `AppSettings`：清理方式、白名单、大文件阈值、AI 设置（不含密钥） |
+| `ai-notes.json` | `AINoteCache`：AI 对每个路径的解读缓存，30 天过期，最多 2000 条 |
 | `history.json` | `HistoryFile { schemaVersion, records: [CleanRecord] }`，最多 200 条 |
 | `schedules.json` | `ScheduleFile { schemaVersion, tasks: [ScheduledTask] }` |
 | `rules.json` | 用户自定义规则 `RuleFile`，见 [RULES.md](RULES.md) |
+
+## AppSettings 里的 AI 字段
+
+| 字段 | 默认 | 说明 |
+| --- | --- | --- |
+| `aiEnabled` | `true` | 总开关 |
+| `aiProvider` | `"auto"` | `auto` / `cloud` / `local` / `apple`。读到不认识的值按 `auto` 处理 |
+| `aiBaseURL`、`aiModel` | `""` | 覆盖云端接口地址和模型 |
+| `aiLocalBaseURL`、`aiLocalModel` | `""` | 本机 OpenAI 兼容接口，地址为空时用 `http://localhost:11434/v1` |
+| `aiAutoReview` | `true` | 扫描完成后自动解读 |
+
+## AINoteCache
+
+```json
+{
+  "schemaVersion": 1,
+  "entries": {
+    "/Users/demo/.npm/_cacache": { "action": "clean", "reason": "npm 缓存，删后按需重新下载", "date": "2026-12-09T07:26:00Z" }
+  },
+  "metadata": {}
+}
+```
+
+`action` 是 `clean` / `keep` / `review`。只存路径、建议和理由，不含文件内容。
 
 ## CleanRecord
 

@@ -100,7 +100,7 @@ struct SpaceLensView: View {
                 if node.isDirectory { Button("打开") { model.openLens(node.path) } }
                 Button("在访达中显示") { model.reveal(node.path) }
                 Button("问 AI：这是什么？") { model.explain(path: node.path, size: node.size, isDirectory: node.isDirectory) }
-                    .disabled(model.aiConfig == nil)
+                    .disabled(model.ai == nil)
                 Divider()
                 Button("移到废纸篓…") { confirmTrash = node }
             }

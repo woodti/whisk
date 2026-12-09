@@ -154,7 +154,7 @@ struct ItemContextMenu: View {
     var body: some View {
         Button("在访达中显示") { model.reveal(item.path) }
         Button("问 AI：这是什么？") { model.explain(item) }
-            .disabled(model.aiConfig == nil)
+            .disabled(model.ai == nil)
         Divider()
         Button("加入白名单（以后不再扫描）") { model.addToWhitelist(item.path) }
         Button("拷贝路径") {

@@ -27,10 +27,10 @@ public struct SelectionPatch: Sendable, Equatable {
 
 /// AI 清理顾问。只发送路径（个人目录替换为 ~）、大小和日期，从不发送文件内容。
 public struct CleanAdvisor: Sendable {
-    public var client: ChatClient
+    public var client: any ChatBackend
     public var home: URL
 
-    public init(client: ChatClient, home: URL = FileManager.default.homeDirectoryForCurrentUser) {
+    public init(client: any ChatBackend, home: URL = FileManager.default.homeDirectoryForCurrentUser) {
         self.client = client
         self.home = home
     }
@@ -80,6 +80,59 @@ public struct CleanAdvisor: Sendable {
         return [.system(Self.systemPrompt), .user(ask)]
     }
 
+    /// 扫描后的自动解读：按体积取前 maxItems 项，已解读过的直接用缓存，其余分批交给 AI。
+    /// 返回所有条目的建议；cache 会被更新，由调用方保存。
+    public func review(items: [CleanItem], cache: inout AINoteCache, maxItems: Int = 120, now: Date = .now) async throws -> AIAdvice {
+        // 废纸篓里的东西本来就是用户扔掉的，AI 说不出更多，不浪费调用
+        let considered = Array(items.filter { !$0.requiresPermanentDelete }.sorted { $0.size > $1.size }.prefix(maxItems))
+        var recs: [AIRecommendation] = []
+        var missing: [CleanItem] = []
+        for item in considered {
+            if let hit = cache.lookup(item.path, now: now) { recs.append(hit) } else { missing.append(item) }
+        }
+        let batchSize = max(1, client.preferredBatchSize)
+        let batches = stride(from: 0, to: missing.count, by: batchSize).map { Array(missing[$0..<min($0 + batchSize, missing.count)]) }
+        var summaries: [String] = []
+        // 云端并发三批，本机模型一批一批来
+        let parallel = client.isRemote ? 3 : 1
+        for group in stride(from: 0, to: batches.count, by: parallel).map({ Array(batches[$0..<min($0 + parallel, batches.count)]) }) {
+            let results = try await withThrowingTaskGroup(of: AIAdvice.self) { g in
+                for batch in group { g.addTask { try await self.advise(items: batch) } }
+                var out: [AIAdvice] = []
+                for try await r in g { out.append(r) }
+                return out
+            }
+            for r in results {
+                summaries.append(r.summary)
+                let known = Set(missing.map(\.path))
+                let fresh = r.recommendations.filter { known.contains($0.path) }
+                recs += fresh
+                cache.store(fresh, now: now)
+            }
+        }
+        cache.prune(now: now)
+        // 只调用了一次、且没有用缓存时，AI 自己的总结最贴切；否则按结果本地汇总
+        let summary = (summaries.count == 1 && missing.count == considered.count)
+            ? summaries[0]
+            : Self.localSummary(recs, items: considered)
+        return AIAdvice(summary: summary, recommendations: recs)
+    }
+
+    /// 多批结果的本地汇总。「可清理」只算能自动勾选的（规则判为安全的），和底部的已选体积对得上。
+    static func localSummary(_ recs: [AIRecommendation], items: [CleanItem]) -> String {
+        let byPath = Dictionary(items.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
+        let clean = recs.compactMap { r in r.action == .clean ? byPath[r.path] : nil }
+        let safe = clean.filter { $0.risk == .safe }.sorted { $0.size > $1.size }
+        let caution = clean.filter { $0.risk != .safe }
+        let keep = recs.filter { $0.action != .clean }
+        var s = "AI 看过 \(recs.count) 项，\(safe.count) 项可以放心清理，共 \(ByteFormat.string(safe.reduce(0) { $0 + $1.size }))"
+        if !safe.isEmpty { s += "，最大的是 " + safe.prefix(3).map(\.name).joined(separator: "、") }
+        s += "。"
+        if !caution.isEmpty { s += "\(caution.count) 项也能删，但规则标了「需确认」，要你自己勾选。" }
+        if !keep.isEmpty { s += "\(keep.count) 项建议保留或自己确认，已取消勾选。" }
+        return s
+    }
+
     public func advise(items: [CleanItem]) async throws -> AIAdvice {
         let text = try await client.complete(adviseMessages(items: items), json: true)
         return try Self.parseAdvice(text, home: home)
@@ -100,13 +153,16 @@ public struct CleanAdvisor: Sendable {
         return advice
     }
 
-    /// 把建议变成选择补丁；只作用于扫描结果里真实存在的条目
+    /// 把建议变成选择补丁；只作用于扫描结果里真实存在的条目。
+    /// 安全底线：AI 只能让清理更保守。规则标成「需确认」的条目（比如废纸篓），AI 说能删也不会自动勾上。
     public static func patch(from advice: AIAdvice, items: [CleanItem]) -> SelectionPatch {
-        let known = Set(items.map(\.path))
+        let byPath = Dictionary(items.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
         var select = Set<String>(), deselect = Set<String>()
-        for r in advice.recommendations where known.contains(r.path) {
+        for r in advice.recommendations {
+            guard let item = byPath[r.path] else { continue }
             switch r.action {
-            case .clean: select.insert(r.path)
+            case .clean where item.risk == .safe && !item.requiresPermanentDelete: select.insert(r.path)
+            case .clean: break
             case .keep, .review: deselect.insert(r.path)
             }
         }

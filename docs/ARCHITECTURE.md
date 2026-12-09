@@ -9,7 +9,7 @@ Sources/
 │   ├── Clean/             SafetyPolicy（删除前的安全闸）、Cleaner（清理与撤销）
 │   ├── Apps/              AppInventory、LeftoverFinder（卸载与残留）
 │   ├── Schedule/          ScheduledTask、ScheduleRunner（定时清理）
-│   ├── AI/                .env 解析、OpenAI 兼容客户端、CleanAdvisor
+│   ├── AI/                .env 读写、模型来源、OpenAI 兼容客户端、Apple 智能、CleanAdvisor、解读缓存
 │   └── Support/           存储（原子写入）、权限检测、格式化
 ├── Whisk/              SwiftUI 应用（AppModel + Views）
 └── WhiskCLI/           命令行 whisk
@@ -34,8 +34,10 @@ Sources/
 ## AI
 
 - `AIConfig.resolve` 按 `WHISK_AI_*` → `OPENAI_*` → `DEEPSEEK_*` 的顺序从 `.env` 读配置。
-- `ChatClient` 是最小的 Chat Completions 客户端，支持 SSE 流式输出和 JSON 模式。
-- `CleanAdvisor` 负责组织提示词：路径里的个人目录替换为 `~`。AI 建议转成 `SelectionPatch`，只作用在扫描结果里真实存在的条目上，界面保留应用前的勾选用于撤销。AI 不能直接删除任何东西。
+- `ChatBackend` 协议抽象了「能对话的模型」：`ChatClient`（云端或本机 OpenAI 兼容接口，本机不发密钥）和 `AppleChatClient`（Foundation Models）。`AIProvider.resolve` 按设置挑选，应用和 CLI 共用。
+- `ChatClient` 是最小的 Chat Completions 客户端，支持 SSE 流式输出、JSON 模式和列出模型。
+- `CleanAdvisor.review` 是扫描后的自动解读：按体积取前 120 项（跳过废纸篓里的），命中 `AINoteCache` 的直接用，其余按模型的批大小分批（云端并发 3 批）。
+- `CleanAdvisor` 负责组织提示词：路径里的个人目录替换为 `~`。AI 建议转成 `SelectionPatch`，只作用在扫描结果里真实存在的条目上，界面保留应用前的勾选用于撤销。AI 只能让清理更保守：它可以取消勾选，但只能勾选规则判为安全的条目。AI 不能直接删除任何东西。
 
 ## 定时清理
 

@@ -19,7 +19,7 @@ public enum AIError: LocalizedError, Sendable {
 
     public var errorDescription: String? {
         switch self {
-        case .notConfigured: "没有找到 AI 密钥。请在 ~/.env 里配置 DEEPSEEK_API 或 OPENAI_API_KEY。"
+        case .notConfigured: "还没有可用的 AI。请在设置的「AI」里粘贴 DeepSeek 密钥，或选择本机模型。"
         case .badURL: "AI 接口地址不正确"
         case .http(let code, let body): "AI 接口返回 \(code)：\(body.prefix(200))"
         case .badResponse(let s): "无法解析 AI 返回：\(s.prefix(200))"
@@ -50,7 +50,8 @@ public struct ChatClient: Sendable {
         var req = URLRequest(url: url, timeoutInterval: 120)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.setValue("Bearer \(config.apiKey)", forHTTPHeaderField: "Authorization")
+        // 本机模型（Ollama、LM Studio）不需要密钥
+        if !config.apiKey.isEmpty { req.setValue("Bearer \(config.apiKey)", forHTTPHeaderField: "Authorization") }
         req.httpBody = try JSONEncoder().encode(Body(
             model: config.model, messages: messages, stream: stream, temperature: 0.3,
             response_format: json ? ["type": "json_object"] : nil))
@@ -69,6 +70,26 @@ public struct ChatClient: Sendable {
             throw AIError.badResponse(String(decoding: data, as: UTF8.self))
         }
         return text
+    }
+
+    /// 列出接口上的模型（GET /models），用于本机模型的下拉选择
+    public func listModels() async throws -> [String] {
+        guard let chat = config.chatCompletionsURL else { throw AIError.badURL }
+        let url = chat.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("models")
+        var req = URLRequest(url: url, timeoutInterval: 10)
+        if !config.apiKey.isEmpty { req.setValue("Bearer \(config.apiKey)", forHTTPHeaderField: "Authorization") }
+        let (data, response) = try await session.data(for: req)
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard code == 200 else { throw AIError.http(code, String(decoding: data, as: UTF8.self)) }
+        return try Self.parseModels(data)
+    }
+
+    static func parseModels(_ data: Data) throws -> [String] {
+        struct R: Decodable { struct M: Decodable { var id: String }; var data: [M] }
+        guard let r = try? JSONDecoder().decode(R.self, from: data) else {
+            throw AIError.badResponse(String(decoding: data, as: UTF8.self))
+        }
+        return r.data.map(\.id).sorted()
     }
 
     /// 逐段返回增量文本

@@ -50,7 +50,7 @@ struct ExplainSheet: View {
             }
             .frame(minHeight: 200)
             HStack {
-                Text("只发送路径、大小和文件夹内的文件名，不发送文件内容。模型：\(model.aiConfig?.model ?? "-")")
+                Text("只发送路径、大小和文件夹内的文件名，不发送文件内容。模型：\(model.ai?.displayName ?? "-")")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -69,11 +69,11 @@ struct ExplainSheet: View {
     }
 
     func run() async {
-        guard let config = model.aiConfig else {
+        guard let ai = model.ai else {
             error = AIError.notConfigured.errorDescription
             return
         }
-        let advisor = CleanAdvisor(client: ChatClient(config: config))
+        let advisor = CleanAdvisor(client: ai)
         do {
             for try await chunk in advisor.explain(path: request.path, size: request.size, isDirectory: request.isDirectory, modified: request.modified) {
                 text += chunk

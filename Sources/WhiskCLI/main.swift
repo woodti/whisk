@@ -166,14 +166,13 @@ case "du":
 case "explain":
     guard let raw = args.first else { fail("请指定路径") }
     let path = PathTools.expand(raw, home: home)
-    let env = EnvFile.load()
-    guard let config = AIConfig.resolve(env: env, baseURLOverride: settings.aiBaseURL, modelOverride: settings.aiModel) else {
+    guard let ai = AIProvider.resolve(settings: settings, env: EnvFile.load(), appleAvailable: AppleChatClient.availability.available) else {
         fail(AIError.notConfigured.errorDescription!)
     }
     var isDir: ObjCBool = false
     guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir) else { fail("路径不存在") }
     let modified = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
-    let advisor = CleanAdvisor(client: ChatClient(config: config))
+    let advisor = CleanAdvisor(client: ai)
     do {
         for try await chunk in advisor.explain(path: path, size: DiskUsage.allocatedSize(atPath: path), isDirectory: isDir.boolValue, modified: modified) {
             print(chunk, terminator: "")
@@ -183,12 +182,15 @@ case "explain":
     } catch { fail(error.localizedDescription) }
 
 case "advise":
-    guard let config = AIConfig.resolve(env: EnvFile.load(), baseURLOverride: settings.aiBaseURL, modelOverride: settings.aiModel) else {
+    guard let ai = AIProvider.resolve(settings: settings, env: EnvFile.load(), appleAvailable: AppleChatClient.availability.available) else {
         fail(AIError.notConfigured.errorDescription!)
     }
     let report = await scanJunk()
     do {
-        let advice = try await CleanAdvisor(client: ChatClient(config: config)).advise(items: report.items)
+        // 和应用共用解读缓存
+        var cache = AINoteCache.load()
+        let advice = try await CleanAdvisor(client: ai).review(items: report.items, cache: &cache)
+        try? cache.save()
         if jsonOut { printJSON(advice); break }
         print(advice.summary + "\n")
         let sizes = Dictionary(report.items.map { ($0.path, $0.size) }, uniquingKeysWith: { a, _ in a })

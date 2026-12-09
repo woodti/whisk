@@ -62,7 +62,11 @@ final class AppModel {
     private var scanTask: Task<Void, Never>?
 
     // AI
-    var aiConfig: AIConfig?
+    /// 当前可用的模型；nil 表示没配置
+    var ai: (any ChatBackend)?
+    /// Apple 智能是否可用，不可用时的原因
+    var appleAI = AppleChatClient.availability
+    private var noteCache: AINoteCache?
     var advice: AIAdvice?
     var adviceLoading = false
     var adviceError: String?
@@ -120,9 +124,17 @@ final class AppModel {
     }
 
     func refreshAI() {
-        aiConfig = settings.aiEnabled
-            ? AIConfig.resolve(env: EnvFile.load(), baseURLOverride: settings.aiBaseURL, modelOverride: settings.aiModel)
-            : nil
+        appleAI = AppleChatClient.availability
+        ai = AIProvider.resolve(settings: settings, env: EnvFile.load(), appleAvailable: appleAI.available)
+    }
+
+    /// 把 DeepSeek 密钥写进 ~/.env（密钥不存在应用设置里）
+    func saveDeepSeekKey(_ key: String) throws {
+        let k = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !k.isEmpty else { return }
+        try EnvFile.write(key: "DEEPSEEK_API", value: k)
+        if settings.aiProvider == .local || settings.aiProvider == .apple { settings.aiProvider = .cloud }
+        refreshAI()
     }
 
     /// 只在值变化时赋值，避免无谓地触发界面更新
@@ -159,6 +171,8 @@ final class AppModel {
             self.report = report
             self.selection = report.defaultSelection
             self.scanning = false
+            // 扫完自动让 AI 解读，用户不用找按钮
+            if self.ai != nil && self.settings.aiAutoReview && !report.items.isEmpty { self.requestAdvice() }
         }
     }
 
@@ -174,12 +188,17 @@ final class AppModel {
     // MARK: AI
 
     func requestAdvice() {
-        guard let config = aiConfig, let items = report?.items, !items.isEmpty else { return }
+        guard let ai, let items = report?.items, !items.isEmpty, !adviceLoading else { return }
         adviceLoading = true
         adviceError = nil
+        // 重新解读前先恢复原勾选，避免补丁叠加
+        if let before = selectionBeforeAdvice { selection = before; selectionBeforeAdvice = nil }
+        var cache = noteCache ?? AINoteCache.load()
         Task {
             do {
-                let advice = try await CleanAdvisor(client: ChatClient(config: config)).advise(items: items)
+                let advice = try await CleanAdvisor(client: ai).review(items: items, cache: &cache)
+                self.noteCache = cache
+                try? cache.save()
                 self.advice = advice
                 let patch = CleanAdvisor.patch(from: advice, items: items)
                 self.selectionBeforeAdvice = self.selection

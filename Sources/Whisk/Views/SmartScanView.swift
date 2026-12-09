@@ -5,6 +5,7 @@ struct SmartScanView: View {
     @Environment(AppModel.self) private var model
     @State private var confirming = false
     @State private var expanded: Set<CleanCategory> = []
+    @AppStorage("hideAIPromo") private var hideAIPromo = false
 
     var body: some View {
         Group {
@@ -22,10 +23,10 @@ struct SmartScanView: View {
                     Button {
                         model.requestAdvice()
                     } label: {
-                        Label("AI 建议", systemImage: "wand.and.sparkles")
+                        Label("AI 解读", systemImage: "wand.and.sparkles")
                     }
-                    .help(model.aiConfig == nil ? "在 ~/.env 配置 DEEPSEEK_API 后可用" : "让 AI 审一遍扫描结果（⌘I）")
-                    .disabled(model.aiConfig == nil || model.adviceLoading)
+                    .help(model.ai == nil ? "在设置的「AI」里开启后可用" : "让 AI 重新解读扫描结果（⌘I）")
+                    .disabled(model.ai == nil || model.adviceLoading)
 
                     Button {
                         model.startScan()
@@ -149,27 +150,43 @@ struct SmartScanView: View {
 
     @ViewBuilder
     var adviceBanner: some View {
-        if model.adviceLoading {
-            HStack {
+        if model.ai == nil {
+            if !hideAIPromo { AIPromoCard(hidden: $hideAIPromo) }
+        } else if model.adviceLoading {
+            HStack(spacing: 10) {
                 ProgressView().controlSize(.small)
-                Text("AI 正在审阅扫描结果…").foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("AI 正在解读扫描结果…").font(.callout.weight(.medium))
+                    Text("由 \(model.ai?.displayName ?? "")解读，读完会在每一项下面写明是什么、能不能删。")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
             }
+            .noticeBox()
         } else if let error = model.adviceError {
-            Label(error, systemImage: "exclamationmark.triangle")
-                .foregroundStyle(.orange)
-                .font(.callout)
+            HStack(spacing: 10) {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.title3)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("AI 解读没有完成").font(.callout.weight(.medium))
+                    Text(error).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                }
+                Spacer()
+                Button("重试") { model.requestAdvice() }
+            }
+            .noticeBox()
         } else if let advice = model.advice {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "wand.and.sparkles")
                     .foregroundStyle(.tint)
+                    .font(.title3)
                 VStack(alignment: .leading, spacing: 4) {
+                    Text("AI 解读").font(.callout.weight(.medium))
                     Text(advice.summary)
                         .font(.callout)
-                    if model.selectionBeforeAdvice != nil {
-                        Text("已按 AI 建议调整勾选。")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(adviceFootnote)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
                 Spacer()
                 if model.selectionBeforeAdvice != nil {
@@ -178,6 +195,13 @@ struct SmartScanView: View {
             }
             .noticeBox()
         }
+    }
+
+    var adviceFootnote: String {
+        var parts = ["由 \(model.ai?.displayName ?? "AI")解读"]
+        if model.selectionBeforeAdvice != nil { parts.append("已按建议取消勾选需要保留的项") }
+        parts.append("规则标为「需确认」的不会被自动勾选")
+        return parts.joined(separator: " · ")
     }
 
     func categorySection(_ category: CleanCategory, items: [CleanItem]) -> some View {
@@ -312,6 +336,12 @@ struct ItemRow: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
+                if let rec = model.recommendation(for: item.path), !rec.reason.isEmpty {
+                    Label(rec.reason, systemImage: "sparkles")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
             }
             Spacer()
             Text(ByteFormat.string(item.size))
@@ -324,8 +354,43 @@ struct ItemRow: View {
             }
             .buttonStyle(.borderless)
             .help("问 AI：这是什么、能删吗？")
-            .disabled(model.aiConfig == nil)
+            .disabled(model.ai == nil)
         }
         .contextMenu { ItemContextMenu(item: item) }
+    }
+}
+
+/// 没有配置 AI 时的入口卡片
+struct AIPromoCard: View {
+    @Environment(\.openSettings) private var openSettings
+    @AppStorage("settingsTab") private var settingsTab = "general"
+    @Binding var hidden: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "wand.and.sparkles")
+                .foregroundStyle(.tint)
+                .font(.title3)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("开启 AI 解读").font(.callout.weight(.medium))
+                Text("AI 会说明每一项是什么、删了会怎样，并帮你取消勾选该保留的。可以用 DeepSeek，也可以用本机模型，不上传文件内容。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+            Button("设置…") {
+                settingsTab = "ai"
+                openSettings()
+            }
+            Button {
+                hidden = true
+            } label: {
+                Image(systemName: "xmark")
+            }
+            .buttonStyle(.borderless)
+            .help("不再提示（以后可以在设置里开启）")
+        }
+        .noticeBox()
     }
 }
