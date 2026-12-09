@@ -18,8 +18,8 @@ VERSION="${VERSION:-0.1.0}"
 export CLANG_MODULE_CACHE_PATH="${CLANG_MODULE_CACHE_PATH:-/tmp/whisk-clang-cache}"
 
 mkdir -p Resources docs dist
-if [ ! -f Resources/AppIcon.icns ]; then
-  swift -module-cache-path "$CLANG_MODULE_CACHE_PATH" scripts/make-icon.swift Resources/AppIcon.icns docs/icon.png
+if [ ! -d Resources/AppIcon.icon ]; then
+  swift -module-cache-path "$CLANG_MODULE_CACHE_PATH" scripts/make-icon.swift Resources/AppIcon.icon
 fi
 
 swift build --disable-sandbox -c release --arch arm64
@@ -34,7 +34,13 @@ cp "$BIN" "$APP/Contents/MacOS/Whisk"
 # The `whisk` command lives in Contents/Helpers so it never collides with Contents/MacOS/Whisk on case-insensitive APFS.
 cp "$CLI_BIN" "$APP/Contents/Helpers/whisk"
 cp "$CLI_BIN" "$PWD/dist/whisk-cli"
-cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+# macOS 26 分层图标：actool 把 AppIcon.icon 编译成 Assets.car（玻璃、深色、着色外观）和兼容用的 AppIcon.icns
+ICON_TMP="$(mktemp -d)"
+xcrun actool Resources/AppIcon.icon --compile "$ICON_TMP" --app-icon AppIcon --platform macosx \
+  --minimum-deployment-target 26.0 --output-partial-info-plist "$ICON_TMP/partial.plist" >/dev/null
+cp "$ICON_TMP/Assets.car" "$ICON_TMP/AppIcon.icns" "$APP/Contents/Resources/"
+sips -s format png -Z 512 "$ICON_TMP/AppIcon.icns" --out docs/icon.png >/dev/null
+rm -rf "$ICON_TMP"
 # 本地化显示名：中文系统显示「轻扫」，英文系统显示「Whisk」，聚焦里两个名字都能搜到
 cp -R Resources/zh-Hans.lproj Resources/en.lproj "$APP/Contents/Resources/"
 mkdir -p "$APP/Contents/Library/LaunchAgents"

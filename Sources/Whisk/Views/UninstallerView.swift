@@ -139,21 +139,21 @@ struct UninstallerView: View {
                 }
             }
             .listStyle(.inset)
-
-            HStack {
-                Text("共 \(ByteFormat.string(app.size + leftoverSize))")
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button("卸载") { confirming = true }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .keyboardShortcut(.delete, modifiers: .command)
-                    .disabled(model.cleaning)
+            .safeAreaBar(edge: .bottom) {
+                HStack {
+                    Text("共 \(ByteFormat.string(app.size + leftoverSize))")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("卸载") { confirming = true }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .keyboardShortcut(.delete, modifiers: .command)
+                        .disabled(model.cleaning)
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
-            .background(.bar)
         }
         .onAppear { model.loadLeftovers(for: app) }
         .onChange(of: app.id) { model.loadLeftovers(for: app) }

@@ -30,7 +30,7 @@ struct CleanItemList: View {
                     }
                 }
                 .listStyle(.inset)
-                .safeAreaInset(edge: .bottom) {
+                .safeAreaBar(edge: .bottom) {
                     HStack {
                         Button(chosen.count == items.count ? "全不选" : "全选") {
                             selection = chosen.count == items.count ? [] : Set(items.map(\.path))
@@ -47,7 +47,6 @@ struct CleanItemList: View {
                     }
                     .padding(.horizontal, 20)
                     .padding(.vertical, 12)
-                    .background(.bar)
                 }
             }
         }
@@ -66,6 +65,9 @@ struct CleanItemList: View {
 }
 
 struct LargeFilesView: View {
+    static let thresholds = [100, 500, 1000, 5000]
+    static func thresholdText(_ mb: Int) -> String { mb >= 1000 ? "\(mb / 1000) GB" : "\(mb) MB" }
+
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -73,12 +75,21 @@ struct LargeFilesView: View {
         content
             .toolbar {
                 ToolbarItemGroup {
-                    Picker("最小体积", selection: $model.settings.largeFileThresholdMB) {
-                        Text("100 MB").tag(100)
-                        Text("500 MB").tag(500)
-                        Text("1 GB").tag(1000)
-                        Text("5 GB").tag(5000)
+                    // 工具栏里的 Picker 只显示标签，不显示当前值，所以用 Menu 把当前值写在标签上
+                    Menu {
+                        Picker("最小体积", selection: $model.settings.largeFileThresholdMB) {
+                            ForEach(Self.thresholds, id: \.self) { mb in
+                                Text(Self.thresholdText(mb)).tag(mb)
+                            }
+                        }
+                        .pickerStyle(.inline)
+                    } label: {
+                        Label("大于 \(Self.thresholdText(model.settings.largeFileThresholdMB))",
+                              systemImage: "line.3.horizontal.decrease")
+                            .labelStyle(.titleAndIcon)
                     }
+                    .fixedSize()
+                    .help("只列出大于这个体积的文件")
                     .onChange(of: model.settings.largeFileThresholdMB) { model.loadLargeFiles() }
                     Button { model.loadLargeFiles() } label: { Label("重新查找", systemImage: "arrow.clockwise") }
                 }

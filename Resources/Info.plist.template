@@ -6,6 +6,7 @@
 <key>CFBundleName</key><string>Whisk</string>
 <key>CFBundleDisplayName</key><string>Whisk</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
+<key>CFBundleIconName</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>__VERSION__</string>
 <key>CFBundleVersion</key><string>__VERSION__</string>

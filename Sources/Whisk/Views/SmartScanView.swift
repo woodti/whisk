@@ -43,7 +43,8 @@ struct SmartScanView: View {
         VStack(spacing: 24) {
             Spacer()
             Image(systemName: "sparkles")
-                .font(.system(size: 56, weight: .light))
+                .font(.largeTitle.weight(.light))
+                .imageScale(.large)
                 .foregroundStyle(.tint)
             VStack(spacing: 8) {
                 Text("给 Mac 腾出空间")
@@ -97,7 +98,7 @@ struct SmartScanView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .firstTextBaseline) {
                         Text(ByteFormat.string(report.totalSize))
-                            .font(.system(size: 34, weight: .semibold))
+                            .font(.largeTitle.weight(.semibold))
                             .monospacedDigit()
                         Text("可清理")
                             .foregroundStyle(.secondary)
@@ -136,7 +137,7 @@ struct SmartScanView: View {
             }
         }
         .listStyle(.inset)
-        .safeAreaInset(edge: .bottom) { bottomBar }
+        .safeAreaBar(edge: .bottom) { bottomBar }
         .confirmationDialog(confirmTitle, isPresented: $confirming) {
             Button(model.settings.cleanMode == .trash ? "移到废纸篓" : "直接删除", role: .destructive) {
                 Task { await model.cleanSelectedJunk() }
@@ -175,8 +176,7 @@ struct SmartScanView: View {
                     Button("恢复原勾选") { model.revertAdvice() }
                 }
             }
-            .padding(12)
-            .background(.tint.opacity(0.08), in: .rect(cornerRadius: 10))
+            .noticeBox()
         }
     }
 
@@ -256,7 +256,6 @@ struct SmartScanView: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
-        .background(.bar)
     }
 
     /// Bundle ID 换成应用名，最多列 4 个

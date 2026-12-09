@@ -13,7 +13,7 @@ struct ContentView: View {
                 }
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 200)
-            .safeAreaInset(edge: .bottom) {
+            .safeAreaBar(edge: .bottom) {
                 DiskUsageBar(volume: model.volume)
                     .padding(12)
             }
@@ -85,8 +85,7 @@ struct FullDiskAccessBanner: View {
                 Spacer()
                 Button("打开系统设置") { NSWorkspace.shared.open(Permissions.fullDiskAccessSettingsURL) }
             }
-            .padding(12)
-            .background(.orange.opacity(0.08), in: .rect(cornerRadius: 10))
+            .noticeBox()
         }
     }
 }
@@ -120,8 +119,7 @@ struct CleanResultBanner: View {
             }
             .buttonStyle(.borderless)
         }
-        .padding(12)
-        .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 10))
+        .noticeBox()
     }
 
     /// 移到废纸篓并不会立刻腾出空间，标题如实说
@@ -138,6 +136,13 @@ struct CleanResultBanner: View {
             s += "，\(record.failures.count) 项失败：\(record.failures.first!.reason)"
         }
         return s
+    }
+}
+
+extension View {
+    /// 提示条统一放进系统 GroupBox，不自己画底色
+    func noticeBox() -> some View {
+        GroupBox { self.padding(4) }
     }
 }
 
