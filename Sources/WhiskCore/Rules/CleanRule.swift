@@ -37,6 +37,12 @@ public struct CleanRule: Codable, Sendable, Identifiable, Hashable {
     public var appBundleIDs: [String]
     public var requiresPermanentDelete: Bool
 
+    /// 按 ~/Library/Caches 的子目录逐个列出时，目录名就是应用的 Bundle ID，
+    /// 对应应用在运行就跳过。
+    var skipsRunningAppCaches: Bool {
+        targets.contains { $0.mode == .children && $0.pattern == nil && $0.path == "~/Library/Caches" }
+    }
+
     public init(
         id: String, category: CleanCategory, title: String, detail: String, risk: RiskLevel = .safe,
         targets: [RuleTarget], minAgeDays: Int? = nil, excludes: [String] = [], appBundleIDs: [String] = [],

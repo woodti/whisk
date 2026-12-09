@@ -42,7 +42,8 @@ public struct JunkScanner: Sendable {
     }
 
     /// 第一步：按规则列出候选条目（只读目录，不算大小）
-    func candidates(context: ScanContext, skipped: inout [SkippedPath], skippedRules: inout [String]) -> [Candidate] {
+    func candidates(context: ScanContext, skipped: inout [SkippedPath], skippedRules: inout [String],
+                    skippedApps: inout [String]) -> [Candidate] {
         let fm = FileManager.default
         var claimed: [String] = []
         var result: [Candidate] = []
@@ -85,6 +86,12 @@ public struct JunkScanner: Sendable {
                     }
                 }
                 for path in paths where !isExcluded(path) && !isClaimed(path) {
+                    // ~/Library/Caches/<bundle id> 属于正在运行的应用：删了会立刻重建，还可能让它出错
+                    if rule.skipsRunningAppCaches,
+                       context.runningBundleIDs.contains((path as NSString).lastPathComponent) {
+                        skippedApps.append((path as NSString).lastPathComponent)
+                        continue
+                    }
                     let attrs = try? fm.attributesOfItem(atPath: path)
                     let type = attrs?[.type] as? FileAttributeType
                     if type == .typeSymbolicLink { continue }
@@ -102,8 +109,9 @@ public struct JunkScanner: Sendable {
     public func scan(context: ScanContext = ScanContext(), progress: (@Sendable (ScanProgress) -> Void)? = nil) async -> ScanReport {
         var skipped: [SkippedPath] = []
         var skippedRules: [String] = []
+        var skippedApps: [String] = []
         progress?(ScanProgress(message: "正在查找…", fraction: 0))
-        let list = candidates(context: context, skipped: &skipped, skippedRules: &skippedRules)
+        let list = candidates(context: context, skipped: &skipped, skippedRules: &skippedRules, skippedApps: &skippedApps)
 
         var items: [CleanItem] = []
         let total = list.count
@@ -136,6 +144,7 @@ public struct JunkScanner: Sendable {
         items.sort { $0.size > $1.size }
         var meta: [String: JSONValue] = [:]
         if !skippedRules.isEmpty { meta["skippedRulesAppRunning"] = .array(skippedRules.map { .string($0) }) }
+        if !skippedApps.isEmpty { meta["skippedCachesAppRunning"] = .array(skippedApps.sorted().map { .string($0) }) }
         return ScanReport(items: items, skipped: skipped, createdAt: context.now, metadata: meta)
     }
 

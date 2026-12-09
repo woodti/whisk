@@ -53,12 +53,18 @@ public struct HistoryStore: Sendable {
     public init(url: URL = AppPaths.historyFile()) { self.url = url }
 
     public func load() -> [CleanRecord] {
-        JSONStore.load(HistoryFile.self, from: url)?.records ?? []
+        var records = JSONStore.load(HistoryFile.self, from: url)?.records ?? []
+        // 记录按时间倒序；旧版本没有 purged 字段，读的时候按后来的清理补上
+        for newer in records.indices.reversed() {
+            for older in records.indices where older > newer { records[older].markPurged(by: records[newer]) }
+        }
+        return records
     }
 
     public func append(_ record: CleanRecord) throws {
         guard !record.entries.isEmpty || !record.failures.isEmpty else { return }
         var records = load()
+        for i in records.indices { records[i].markPurged(by: record) }
         records.insert(record, at: 0)
         try JSONStore.save(HistoryFile(records: Array(records.prefix(200))), to: url)
     }

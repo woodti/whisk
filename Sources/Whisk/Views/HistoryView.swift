@@ -11,7 +11,7 @@ struct HistoryView: View {
         } else {
             List {
                 Section {
-                    let total = model.history.reduce(0) { $0 + $1.freedBytes }
+                    let total = CleanRecord.totalFreed(model.history)
                     Text("轻扫累计帮你释放了 \(ByteFormat.string(total))")
                         .font(.headline)
                 }
@@ -24,6 +24,7 @@ struct HistoryView: View {
                                     .truncationMode(.middle)
                                     .foregroundStyle(entry.restored ? .secondary : .primary)
                                 if entry.restored { Text("已恢复").font(.caption).foregroundStyle(.green) }
+                                if entry.purged == true { Text("已从废纸篓删除").font(.caption).foregroundStyle(.secondary) }
                                 Spacer()
                                 Text(ByteFormat.string(entry.size)).monospacedDigit().foregroundStyle(.secondary)
                             }
@@ -44,7 +45,7 @@ struct HistoryView: View {
                             }
                             Spacer()
                             Text(ByteFormat.string(record.freedBytes)).monospacedDigit()
-                            if record.canUndo {
+                            if record.canUndo, record.undoableCount() > 0 {
                                 Button("撤销") { model.undo(record) }
                             } else if record.mode == .permanent {
                                 Text("已删除").font(.caption).foregroundStyle(.secondary)

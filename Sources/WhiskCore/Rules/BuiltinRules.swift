@@ -136,8 +136,9 @@ public enum BuiltinRules {
                       .init("~/Downloads", pattern: "*.xip"),
                       .init("~/Downloads", pattern: "*.mpkg"),
                   ], minAgeDays: 3),
+        // 默认不勾选：废纸篓里常有刚移进去、还想撤销的东西，清空后无法恢复
         CleanRule(id: "trash", category: .trash, title: "废纸篓",
-                  detail: "清空后无法恢复。",
-                  targets: [.init("~/.Trash")], requiresPermanentDelete: true),
+                  detail: "清空后无法恢复，包括之前移到废纸篓、还能撤销的文件。",
+                  risk: .caution, targets: [.init("~/.Trash")], requiresPermanentDelete: true),
     ]
 }

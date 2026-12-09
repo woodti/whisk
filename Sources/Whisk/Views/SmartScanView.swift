@@ -48,7 +48,7 @@ struct SmartScanView: View {
             VStack(spacing: 8) {
                 Text("给 Mac 腾出空间")
                     .font(.largeTitle.weight(.semibold))
-                Text("扫描缓存、日志、开发工具垃圾和安装包。默认移到废纸篓，随时可撤销。")
+                Text("扫描缓存、日志、开发工具垃圾和安装包。默认移到废纸篓，倒空废纸篓前都能撤销。")
                     .foregroundStyle(.secondary)
             }
             Button {
@@ -116,6 +116,12 @@ struct SmartScanView: View {
                         Label("\(names.joined(separator: "、")) 正在运行，已跳过它的缓存。退出后重新扫描即可清理。", systemImage: "info.circle")
                             .font(.callout)
                             .foregroundStyle(.secondary)
+                    }
+                    if case .array(let ids)? = report.metadata["skippedCachesAppRunning"], !ids.isEmpty {
+                        Label("\(runningAppNames(ids)) 正在运行，已跳过它们的缓存。", systemImage: "info.circle")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
                     }
                     FullDiskAccessBanner()
                 }
@@ -253,8 +259,18 @@ struct SmartScanView: View {
         .background(.bar)
     }
 
+    /// Bundle ID 换成应用名，最多列 4 个
+    func runningAppNames(_ ids: [JSONValue]) -> String {
+        let names = ids.compactMap { v -> String? in
+            guard case .string(let id) = v else { return nil }
+            return NSRunningApplication.runningApplications(withBundleIdentifier: id).first?.localizedName ?? id
+        }
+        return names.count > 4 ? names.prefix(4).joined(separator: "、") + " 等 \(names.count) 个应用" : names.joined(separator: "、")
+    }
+
     var confirmTitle: String {
-        "清理 \(ByteFormat.string(model.selectedItems.reduce(0) { $0 + $1.size }))？"
+        let size = ByteFormat.string(model.selectedItems.reduce(0) { $0 + $1.size })
+        return model.selectedItems.contains(where: \.requiresPermanentDelete) ? "清理 \(size)，其中有无法撤销的项目？" : "清理 \(size)？"
     }
 
     var confirmMessage: String {
@@ -262,7 +278,9 @@ struct SmartScanView: View {
         var s = model.settings.cleanMode == .trash
             ? "选中的 \(model.selectedItems.count) 项会移到废纸篓，可以在「清理记录」里撤销。"
             : "选中的 \(model.selectedItems.count) 项会被直接删除，无法恢复。"
-        if permanent > 0 { s += "\n废纸篓里的 \(permanent) 项会被彻底删除。" }
+        if permanent > 0 {
+            s += "\n废纸篓里的 \(permanent) 项会被永久删除，之前清理记录里的这些文件也将无法撤销。"
+        }
         return s
     }
 }

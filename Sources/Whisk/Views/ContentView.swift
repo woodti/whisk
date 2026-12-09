@@ -102,7 +102,7 @@ struct CleanResultBanner: View {
                 .foregroundStyle(record.failures.isEmpty ? .green : .orange)
                 .font(.title3)
             VStack(alignment: .leading, spacing: 2) {
-                Text("已释放 \(ByteFormat.string(record.freedBytes))")
+                Text(title)
                     .font(.callout.weight(.medium))
                 Text(detail)
                     .font(.caption)
@@ -124,8 +124,16 @@ struct CleanResultBanner: View {
         .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 10))
     }
 
+    /// 移到废纸篓并不会立刻腾出空间，标题如实说
+    var title: String {
+        let size = ByteFormat.string(record.freedBytes)
+        return record.canUndo ? "已移到废纸篓 \(size)" : "已释放 \(size)"
+    }
+
     var detail: String {
-        var s = "\(record.entries.count) 项已\(record.mode == .trash ? "移到废纸篓" : "删除")"
+        var s = record.canUndo
+            ? "\(record.entries.count) 项，倒空废纸篓后才会腾出空间；倒空前随时可以撤销"
+            : "\(record.entries.count) 项已删除"
         if !record.failures.isEmpty {
             s += "，\(record.failures.count) 项失败：\(record.failures.first!.reason)"
         }

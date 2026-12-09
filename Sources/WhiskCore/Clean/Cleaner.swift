@@ -21,14 +21,21 @@ public struct CleanEntry: Codable, Sendable, Hashable {
     public var size: Int64
     public var category: CleanCategory
     public var restored: Bool
+    /// 废纸篓里的这份后来被永久删除，或者同名位置被新文件占用，不能再撤销
+    public var purged: Bool?
 
-    public init(originalPath: String, trashedPath: String?, size: Int64, category: CleanCategory, restored: Bool = false) {
+    public init(originalPath: String, trashedPath: String?, size: Int64, category: CleanCategory,
+                restored: Bool = false, purged: Bool? = nil) {
         self.originalPath = originalPath
         self.trashedPath = trashedPath
         self.size = size
         self.category = category
         self.restored = restored
+        self.purged = purged
     }
+
+    /// 还在废纸篓、可以放回原处
+    public var isUndoable: Bool { trashedPath != nil && !restored && purged != true }
 }
 
 public struct CleanFailure: Codable, Sendable, Hashable {
@@ -74,7 +81,12 @@ public struct CleanRecord: Codable, Sendable, Identifiable {
     }
 
     public var freedBytes: Int64 { entries.reduce(0) { $0 + $1.size } }
-    public var canUndo: Bool { entries.contains { $0.trashedPath != nil && !$0.restored } }
+    public var canUndo: Bool { entries.contains(where: \.isUndoable) }
+
+    /// 还能放回原处的条目数：废纸篓清空后，记录里的文件就找不到了
+    public func undoableCount(exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> Int {
+        entries.filter { e in e.isUndoable && e.trashedPath.map(exists) == true }.count
+    }
 }
 
 public struct Cleaner: Sendable {
@@ -126,6 +138,10 @@ public struct Cleaner: Sendable {
         for i in record.entries.indices {
             let e = record.entries[i]
             guard !e.restored, let trashed = e.trashedPath else { continue }
+            if e.purged == true {
+                failures.append(CleanFailure(path: e.originalPath, reason: "废纸篓里的这份已被永久删除"))
+                continue
+            }
             do {
                 guard fm.fileExists(atPath: trashed) else {
                     failures.append(CleanFailure(path: e.originalPath, reason: "废纸篓里已找不到（可能已清空）"))
@@ -143,5 +159,28 @@ public struct Cleaner: Sendable {
             }
         }
         return (record, failures)
+    }
+}
+
+extension CleanRecord {
+    /// 新的一次清理会让旧记录里的一些条目失效：
+    /// 从废纸篓永久删除了它们，或者同名位置放进了别的文件。
+    public mutating func markPurged(by newer: CleanRecord) {
+        let touched = Set(newer.entries.flatMap { [$0.originalPath] + ($0.trashedPath.map { [$0] } ?? []) })
+        for i in entries.indices where entries[i].isUndoable {
+            if let t = entries[i].trashedPath, touched.contains(t) { entries[i].purged = true }
+        }
+    }
+
+    /// 累计释放的空间：不算已撤销的，也不重复算「先移到废纸篓、后来又从废纸篓删掉」的同一份文件
+    public static func totalFreed(_ records: [CleanRecord]) -> Int64 {
+        let trashedByUs = Set(records.flatMap { $0.entries.compactMap(\.trashedPath) })
+        return records.reduce(0) { sum, r in
+            sum + r.entries.reduce(0) { s, e in
+                if e.restored { return s }
+                if e.trashedPath == nil, trashedByUs.contains(e.originalPath) { return s }
+                return s + e.size
+            }
+        }
     }
 }
