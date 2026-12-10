@@ -5,12 +5,24 @@ struct SettingsView: View {
     /// 其他界面可以把它设成 "ai" 再打开设置，直接跳到 AI 页
     @AppStorage("settingsTab") private var tab = "general"
 
+    private var helpSlug: String {
+        switch tab {
+        case "whitelist": "whitelist"
+        case "ai": "ai"
+        case "permissions": "get-started"
+        default: "welcome"
+        }
+    }
+
     var body: some View {
         TabView(selection: $tab) {
             Tab("通用", systemImage: "gearshape", value: "general") { GeneralSettings() }
             Tab("白名单", systemImage: "checklist", value: "whitelist") { WhitelistSettings() }
             Tab("AI", systemImage: "wand.and.sparkles", value: "ai") { AISettings() }
             Tab("权限", systemImage: "lock.shield", value: "permissions") { PermissionSettings() }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            HelpButton(slug: helpSlug).padding(16)
         }
         .frame(width: 560, height: 520)
     }
@@ -42,9 +54,6 @@ struct GeneralSettings: View {
                     NSWorkspace.shared.activateFileViewerSelecting([url])
                 }
             }
-            Text("规则格式见项目文档 docs/RULES.md。命令行版本：应用包内的 Contents/Helpers/whisk。")
-                .font(.caption)
-                .foregroundStyle(.secondary)
         }
         .formStyle(.grouped)
     }

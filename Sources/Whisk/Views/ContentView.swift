@@ -84,6 +84,7 @@ struct FullDiskAccessBanner: View {
                 }
                 Spacer()
                 Button("打开系统设置") { NSWorkspace.shared.open(Permissions.fullDiskAccessSettingsURL) }
+                HelpButton(slug: "get-started")
             }
             .noticeBox()
         }

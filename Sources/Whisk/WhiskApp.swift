@@ -12,7 +12,10 @@ struct WhiskApp: App {
                 .frame(minWidth: 860, minHeight: 560)
         }
         .defaultSize(width: 1040, height: 680)
-        .commands { CleanCommands(model: model) }
+        .commands {
+            CleanCommands(model: model)
+            HelpCommands(model: model)
+        }
 
         Settings {
             SettingsView()

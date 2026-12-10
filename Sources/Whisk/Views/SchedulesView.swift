@@ -240,6 +240,7 @@ struct ScheduleEditor: View {
             .formStyle(.grouped)
 
             HStack {
+                HelpButton(slug: "schedules")
                 Text("所有路径都会经过安全检查：只处理个人目录，不碰文稿、钥匙串、iCloud 等受保护位置。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
