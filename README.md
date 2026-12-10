@@ -224,22 +224,6 @@ swift run whisk-cli scan       # 运行命令行
 ./scripts/build-app.sh         # 打包 dist/Whisk.app 和 DMG
 ```
 
-想截图或手动测试又不想动真实数据，可以用虚构的演示目录：
-
-```bash
-./scripts/make-demo-home.sh /tmp/whisk-demo
-open -n --env WHISK_HOME=/tmp/whisk-demo dist/Whisk.app
-```
-
-架构见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，数据格式见 [docs/DATA_FORMAT.md](docs/DATA_FORMAT.md)，自定义规则见 [docs/RULES.md](docs/RULES.md)。
-
-## 项目约定
-
-- 开源，[GPL-3.0](LICENSE)：可以自由使用、修改和分发，但基于轻扫修改后再发布的版本也必须以 GPL-3.0 开源。
-- 个人项目，按自己的节奏维护；遇到问题欢迎提 [issue](https://github.com/woodti/whisk/issues)。
-- 分发：GitHub Release（公证 DMG）+ Homebrew tap，不上架 App Store（清理工具需要完全磁盘访问，沙盒内做不了）。
-- 免费。
-
 ## 致谢
 
 本项目分享于 [LINUX DO](https://linux.do/) —— 真诚、友善、团结、专业的技术社区。
