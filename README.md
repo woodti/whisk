@@ -10,10 +10,14 @@
 </p>
 
 <p align="center">
-  <a href="https://woodui.com/whisk/"><b>官网</b></a> ·
-  <a href="https://github.com/woodti/whisk/releases/latest"><b>下载</b></a> ·
-  <a href="docs/GUIDE.md">操作说明</a> ·
-  <a href="#命令行">命令行</a>
+  <a href="https://woodui.com/whisk/"><img src="https://img.shields.io/badge/Website-woodui.com%2Fwhisk-0A84FF?style=flat-square" alt="Official Website" /></a>
+  <a href="https://woodui.com/whisk/docs/"><img src="https://img.shields.io/badge/Docs-%E6%93%8D%E4%BD%9C%E8%AF%B4%E6%98%8E-0EA5E9?style=flat-square" alt="User Guide" /></a>
+  <a href="https://github.com/woodti/whisk/releases/latest"><img src="https://img.shields.io/github/v/release/woodti/whisk?style=flat-square&color=0A84FF&label=Release" alt="Latest Release" /></a>
+  <img src="https://img.shields.io/badge/macOS-26%2B%20Apple%20Silicon-111827?style=flat-square&logo=apple&logoColor=white" alt="macOS 26+ Apple Silicon" />
+  <img src="https://img.shields.io/badge/Size-~3%20MB-0CA678?style=flat-square" alt="About 3 MB" />
+  <img src="https://img.shields.io/badge/Apple-Notarized-0CA678?style=flat-square&logo=apple&logoColor=white" alt="Apple Notarized" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-7950F2?style=flat-square" alt="GPL-3.0 License" /></a>
+  <a href="https://linux.do/"><img src="https://img.shields.io/badge/LINUX%20DO-%E6%96%B0%E7%9A%84%E7%90%86%E6%83%B3%E5%9E%8B%E7%A4%BE%E5%8C%BA-f8c12c?style=flat-square" alt="LINUX DO" /></a>
 </p>
 
 <p align="center">
@@ -236,5 +240,7 @@ open -n --env WHISK_HOME=/tmp/whisk-demo dist/Whisk.app
 - 免费。
 
 ## 致谢
+
+本项目分享于 [LINUX DO](https://linux.do/) —— 真诚、友善、团结、专业的技术社区。
 
 做法参考了这些优秀项目：[Mole](https://github.com/tw93/Mole)、[Pearcleaner](https://github.com/alienator88/Pearcleaner)、[AppCleaner](https://freemacsoft.net/appcleaner/)、[npkill](https://github.com/voidcosmos/npkill)、GrandPerspective、DaisyDisk、CleanMyMac。
