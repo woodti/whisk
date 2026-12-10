@@ -5,47 +5,40 @@
 <h1 align="center">轻扫 · Whisk</h1>
 
 <p align="center">
-  <b>开源、纯原生的 Apple Silicon Mac 清理工具，会用 AI 告诉你「这个能不能删」。</b><br>
-  <i>Swift 6 + SwiftUI · macOS 26+ · arm64 · 默认移到废纸篓，可撤销</i>
+  一个又小又快的 Mac 清理工具。安装包 3 MB，扫一遍不到 2 秒。<br>
+  <sub>macOS 26+ · Apple Silicon · 免费开源</sub>
 </p>
 
 <p align="center">
   <a href="https://woodui.com/whisk/"><b>官网</b></a> ·
-  <a href="https://github.com/woodti/whisk/releases/latest"><b>下载 DMG</b></a> ·
+  <a href="https://github.com/woodti/whisk/releases/latest"><b>下载</b></a> ·
   <a href="docs/GUIDE.md">操作说明</a> ·
-  <a href="#命令行">命令行</a> ·
-  <a href="#ai-配置">AI 配置</a> ·
-  <a href="docs/RULES.md">贡献清理规则</a>
+  <a href="#命令行">命令行</a>
 </p>
 
 <p align="center">
-  <img src="docs/images/scan.gif" width="820" alt="一键扫描，AI 自动解读每一项">
+  <img src="docs/images/scan.gif" width="820" alt="扫描和清理">
 </p>
 
 ---
 
-Mac 硬盘又满了？轻扫帮你找出能安全删掉的东西：应用缓存、Xcode 和各种包管理器的垃圾、浏览器缓存、旧安装包、卸载不干净的应用残留、几个月没碰过的 `node_modules`……
+点一下「开始扫描」，应用缓存、日志、Xcode 和各种包管理器的缓存、浏览器缓存、下载里的旧安装包、废纸篓，按类别列出来，能放心删的已经勾好了，再点「清理」就完事。
 
-和其他清理工具不同的地方：
+我自己用下来比较在意的几点：
 
-- **安全第一**：默认移到废纸篓，每次清理都有记录，一键放回原处。所有删除都要经过[安全闸](Sources/WhiskCore/Clean/SafetyPolicy.swift)，文稿、钥匙串、iCloud、照片图库永远不碰，也不需要管理员密码。
-- **AI 解读每一项**：扫描完自动让 AI 看一遍，每一项下面写明是什么、能不能删；该保留的自动取消勾选，一键恢复。AI 只能让清理更保守：规则标为「需确认」的，AI 说能删也不会自动勾上。
-- **AI 来源随你选**：DeepSeek 等云端接口（设置里粘贴密钥即可）、Ollama / LM Studio 本机模型（不联网），或 Apple 智能（设备支持时免配置）。只发送路径和大小，从不上传文件内容；解读结果缓存 30 天，不重复花钱。
-- **为开发者准备**：Xcode DerivedData / Archives / 设备支持文件 / 模拟器，npm / pnpm / yarn / bun / pip / uv / Cargo / Go / Gradle / CocoaPods / Homebrew / Hugging Face 缓存，以及项目里的 `node_modules`、`.build`、`target`、`.venv`。
-- **快**：基于 `fts(3)` 的并发目录统计，按实际占用的磁盘块计算（和访达一致），硬链接只算一次。
-- **纯原生**：Swift 6 + SwiftUI，遵循 macOS 26 Liquid Glass，没有 Electron、没有 WebView，安装包约 3 MB。
-- **规则即数据**：清理规则是 JSON，可以自己加，也欢迎 PR。
-- **命令行和应用共用一套核心**：`whisk scan --json` 方便写脚本或接 AI Agent。
+- **小**。Swift + SwiftUI 写的，没套 Electron 或网页，DMG 3.2 MB，装好不到 7 MB。
+- **快**。智能扫描不到 2 秒；空间透镜统计一百多 GB 的个人目录十几秒（M 系列 Mac mini 实测）。
+- **删了能找回**。默认进废纸篓，清理记录里一键放回原处。文稿、钥匙串、iCloud、照片图库这些从来不碰，也不用输管理员密码。
+- **东西全**。除了垃圾清理，还有应用卸载（连残留一起）、大文件、已删应用的残留、项目里的 `node_modules` / `target` / `.venv`、空间透镜、定时清理和菜单栏。
+- **看不懂的可以问**。接上 DeepSeek、Ollama 之类的模型后，每一项下面会写一句是什么、能不能删。不接也完全能用。
 
 ## 截图
 
 > 截图里的应用、文件和项目都是虚构的演示数据（见 [`scripts/make-demo-home.sh`](scripts/make-demo-home.sh)）。
 
-### 智能扫描 + AI 解读
+### 智能扫描
 
-扫描完 AI 自动给出总结：哪些可以放心删、哪些建议保留。每一项下面都有一句理由，标着「需确认」的不会被自动勾选。
-
-<p align="center"><img src="docs/images/02-ai-review.png" width="820" alt="AI 解读每一项"></p>
+按类别汇总，能放心删的默认勾选，拿不准的标「需确认」，留给你自己决定。
 
 <table>
   <tr>
@@ -53,16 +46,10 @@ Mac 硬盘又满了？轻扫帮你找出能安全删掉的东西：应用缓存�
     <td width="50%"><img src="docs/images/03-scan-top.png" alt="扫描结果"></td>
   </tr>
   <tr>
-    <td align="center">一键开始</td>
-    <td align="center">按类别汇总，安全项默认勾选</td>
+    <td align="center">点一下开始</td>
+    <td align="center">按类别汇总</td>
   </tr>
 </table>
-
-### 问 AI：这是什么？
-
-任何一项点右边的 <kbd>?</kbd>（或在空间透镜里右键），AI 会说明这是什么、能不能删、删了会怎样，以及有没有更好的清理命令。
-
-<p align="center"><img src="docs/images/explain.gif" width="820" alt="问 AI 这是什么"></p>
 
 ### 清理与撤销
 
@@ -95,6 +82,14 @@ Mac 硬盘又满了？轻扫帮你找出能安全删掉的东西：应用缓存�
 </table>
 
 <p align="center"><img src="docs/images/lens.gif" width="820" alt="空间透镜逐层查看"></p>
+
+### 看不懂的问一下 AI
+
+配好 AI 后，扫描结果每一项下面会多一句说明。单独某一项点右边的 <kbd>?</kbd>，能问它是什么、删了会怎样。
+
+<p align="center"><img src="docs/images/02-ai-review.png" width="820" alt="AI 说明每一项"></p>
+
+<p align="center"><img src="docs/images/explain.gif" width="820" alt="问 AI 这是什么"></p>
 
 ### 定时清理、清理记录、设置
 
@@ -216,7 +211,7 @@ AI 只会收到路径（个人目录显示为 `~`）、大小、修改日期和�
 - 定时任务只会清理「可放心」的项目，不碰需要确认的条目，也不清空废纸篓。
 - AI 只能取消勾选，或者勾选规则本来就标为安全的项目。
 
-## 参与开发
+## 自己编译
 
 ```bash
 swift test                     # 运行测试
@@ -231,11 +226,12 @@ swift run whisk-cli scan       # 运行命令行
 open -n --env WHISK_HOME=/tmp/whisk-demo dist/Whisk.app
 ```
 
-架构见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，数据格式见 [docs/DATA_FORMAT.md](docs/DATA_FORMAT.md)。最简单的贡献方式是[添加一条清理规则](docs/RULES.md)。
+架构见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，数据格式见 [docs/DATA_FORMAT.md](docs/DATA_FORMAT.md)，自定义规则见 [docs/RULES.md](docs/RULES.md)。
 
 ## 项目约定
 
-- 开源，[MIT](LICENSE)。
+- 开源，[GPL-3.0](LICENSE)：可以自由使用、修改和分发，但基于轻扫修改后再发布的版本也必须以 GPL-3.0 开源。
+- 个人项目，按自己的节奏维护；遇到问题欢迎提 [issue](https://github.com/woodti/whisk/issues)。
 - 分发：GitHub Release（公证 DMG）+ Homebrew tap，不上架 App Store（清理工具需要完全磁盘访问，沙盒内做不了）。
 - 免费。
 
