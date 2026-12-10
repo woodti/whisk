@@ -5,6 +5,20 @@ struct HistoryView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        content
+            .toolbar {
+                Button {
+                    let trash = UserHome.override?.appendingPathComponent(".Trash")
+                        ?? (try? FileManager.default.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: nil, create: false))
+                    if let trash { NSWorkspace.shared.open(trash) }
+                } label: {
+                    Label("打开废纸篓", systemImage: "trash")
+                }
+                .help("在访达中打开废纸篓，也可以从那里手动放回")
+            }
+    }
+
+    @ViewBuilder var content: some View {
         if model.history.isEmpty {
             ContentUnavailableView("还没有清理记录", systemImage: "clock.arrow.circlepath",
                                    description: Text("每次清理都会记在这里。移到废纸篓的内容，只要废纸篓还没清空，就能一键放回原处。"))

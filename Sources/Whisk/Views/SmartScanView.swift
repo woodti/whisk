@@ -315,6 +315,21 @@ struct ItemRow: View {
     @Binding var isOn: Bool
     var showPath = true
 
+    /// 项目产物显示成「项目名/node_modules」，一排 node_modules 才分得清
+    var title: String {
+        guard item.category == .projectArtifact else { return item.name }
+        let parent = ((item.path as NSString).deletingLastPathComponent as NSString).lastPathComponent
+        return "\(parent)/\(item.name)"
+    }
+
+    /// 说明 · 路径；大文件没有说明，就显示多久前改过，方便判断还要不要
+    var subtitle: String {
+        let path = model.short(item.path)
+        if let note = item.note { return "\(note) · \(path)" }
+        if item.category == .largeFile, let m = item.modified { return "\(m.relativeText)修改 · \(path)" }
+        return path
+    }
+
     var body: some View {
         HStack(spacing: 10) {
             Toggle(isOn: $isOn) { EmptyView() }
@@ -325,12 +340,12 @@ struct ItemRow: View {
                 .frame(width: 20, height: 20)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
-                    Text(item.name).lineLimit(1)
+                    Text(title).lineLimit(1)
                     RiskBadge(risk: item.risk)
                     if let rec = model.recommendation(for: item.path) { AIBadge(recommendation: rec) }
                 }
                 if showPath {
-                    Text(item.note.map { "\($0) · \(model.short(item.path))" } ?? model.short(item.path))
+                    Text(subtitle)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)

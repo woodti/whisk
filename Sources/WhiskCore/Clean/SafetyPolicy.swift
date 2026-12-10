@@ -5,7 +5,7 @@ public struct SafetyPolicy: Sendable {
     public var home: URL
     public var excludedPaths: [String]
 
-    public init(home: URL = FileManager.default.homeDirectoryForCurrentUser, excludedPaths: [String] = []) {
+    public init(home: URL = UserHome.url, excludedPaths: [String] = []) {
         self.home = home
         self.excludedPaths = excludedPaths
     }

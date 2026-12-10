@@ -17,7 +17,7 @@ public struct ScanContext: Sendable {
     /// 正在运行的应用，对应规则会被跳过
     public var runningBundleIDs: Set<String>
 
-    public init(home: URL = FileManager.default.homeDirectoryForCurrentUser, now: Date = .now,
+    public init(home: URL = UserHome.url, now: Date = .now,
                 excludedPaths: [String] = [], runningBundleIDs: Set<String> = []) {
         self.home = home
         self.now = now
@@ -59,9 +59,11 @@ public struct JunkScanner: Sendable {
 
         for rule in rules {
             if !rule.appBundleIDs.isEmpty, !context.runningBundleIDs.isDisjoint(with: rule.appBundleIDs) {
-                skippedRules.append(rule.id)
                 // 应用在运行：仍然认领路径，免得被通用规则顺手清掉
-                for t in rule.targets { claimed.append(PathTools.expand(t.path, home: context.home)) }
+                let bases = rule.targets.map { PathTools.expand($0.path, home: context.home) }
+                claimed.append(contentsOf: bases)
+                // 只有确实有缓存可清时才提示「已跳过」，否则只是噪音
+                if bases.contains(where: { fm.fileExists(atPath: $0) }) { skippedRules.append(rule.id) }
                 continue
             }
             for target in rule.targets {

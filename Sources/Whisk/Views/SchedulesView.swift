@@ -15,7 +15,18 @@ struct SchedulesView: View {
                 } description: {
                     Text("按你设定的频率自动清理，比如每周跑一次智能扫描，或每天删掉下载文件夹里两周前的安装包。")
                 } actions: {
-                    templateMenu.buttonStyle(.borderedProminent)
+                    // 空状态直接列出模板，点一下就进编辑，不用先打开菜单
+                    VStack(spacing: 8) {
+                        ForEach(ScheduledTask.templates, id: \.name) { t in
+                            Button { edit(template: t) } label: {
+                                Text(t.name).frame(width: 200)
+                            }
+                            .controlSize(.large)
+                        }
+                        Button("从空白任务开始…") { editBlank() }
+                            .buttonStyle(.link)
+                            .padding(.top, 4)
+                    }
                 }
             } else {
                 list
@@ -34,19 +45,23 @@ struct SchedulesView: View {
         }
     }
 
+    func editBlank() {
+        editing = ScheduledTask(name: "新任务", kind: .folder, frequency: .weekly, folderPath: "~/Downloads", minAgeDays: 30)
+    }
+
+    func edit(template t: ScheduledTask) {
+        var copy = t
+        copy.id = UUID()
+        copy.createdAt = .now
+        editing = copy
+    }
+
     var templateMenu: some View {
         Menu {
-            Button("空白任务…") {
-                editing = ScheduledTask(name: "新任务", kind: .folder, frequency: .weekly, folderPath: "~/Downloads", minAgeDays: 30)
-            }
+            Button("空白任务…") { editBlank() }
             Divider()
             ForEach(ScheduledTask.templates, id: \.name) { t in
-                Button(t.name) {
-                    var copy = t
-                    copy.id = UUID()
-                    copy.createdAt = .now
-                    editing = copy
-                }
+                Button(t.name) { edit(template: t) }
             }
         } label: {
             Label("新建任务", systemImage: "plus")

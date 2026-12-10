@@ -221,7 +221,7 @@ public struct ScheduleRunner: Sendable {
     public var settings: AppSettings
     public var cleaner: Cleaner
 
-    public init(home: URL = FileManager.default.homeDirectoryForCurrentUser, settings: AppSettings = .load(), cleaner: Cleaner? = nil) {
+    public init(home: URL = UserHome.url, settings: AppSettings = .load(), cleaner: Cleaner? = nil) {
         self.home = home
         self.settings = settings
         self.cleaner = cleaner ?? Cleaner(policy: SafetyPolicy(home: home, excludedPaths: settings.excludedPaths))

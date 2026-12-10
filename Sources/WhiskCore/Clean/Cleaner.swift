@@ -96,6 +96,20 @@ public struct Cleaner: Sendable {
     public var trasher: Trasher
 
     public static let fileManagerTrasher: Trasher = { url in
+        // 演示目录（WHISK_HOME）里的东西放进演示目录自己的 .Trash，不混进真实的废纸篓
+        if let demo = UserHome.override {
+            let trash = demo.appendingPathComponent(".Trash", isDirectory: true)
+            try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+            var dest = trash.appendingPathComponent(url.lastPathComponent)
+            var n = 2
+            while FileManager.default.fileExists(atPath: dest.path) {
+                dest = trash.appendingPathComponent("\(url.deletingPathExtension().lastPathComponent) \(n)")
+                    .appendingPathExtension(url.pathExtension)
+                n += 1
+            }
+            try FileManager.default.moveItem(at: url, to: dest)
+            return dest
+        }
         var result: NSURL?
         try FileManager.default.trashItem(at: url, resultingItemURL: &result)
         return result as URL?

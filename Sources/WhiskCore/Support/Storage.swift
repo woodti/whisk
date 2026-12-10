@@ -1,20 +1,30 @@
 import Foundation
 
+/// 轻扫眼里的「个人目录」。平时就是当前用户的个人目录；
+/// 设置环境变量 `WHISK_HOME` 可以换成别的目录，用来演示、截图或手动测试，不碰真实数据。
+public enum UserHome {
+    public static var override: URL? {
+        guard let p = ProcessInfo.processInfo.environment["WHISK_HOME"], !p.isEmpty else { return nil }
+        return URL(fileURLWithPath: (p as NSString).expandingTildeInPath, isDirectory: true).standardizedFileURL
+    }
+    public static var url: URL { override ?? FileManager.default.homeDirectoryForCurrentUser }
+}
+
 /// 应用数据目录：~/Library/Application Support/Whisk
 public enum AppPaths {
-    public static func supportDirectory(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
+    public static func supportDirectory(home: URL = UserHome.url) -> URL {
         home.appendingPathComponent("Library/Application Support/Whisk", isDirectory: true)
     }
-    public static func historyFile(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
+    public static func historyFile(home: URL = UserHome.url) -> URL {
         supportDirectory(home: home).appendingPathComponent("history.json")
     }
-    public static func settingsFile(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
+    public static func settingsFile(home: URL = UserHome.url) -> URL {
         supportDirectory(home: home).appendingPathComponent("settings.json")
     }
-    public static func aiNotesFile(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
+    public static func aiNotesFile(home: URL = UserHome.url) -> URL {
         supportDirectory(home: home).appendingPathComponent("ai-notes.json")
     }
-    public static func userRulesFile(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
+    public static func userRulesFile(home: URL = UserHome.url) -> URL {
         supportDirectory(home: home).appendingPathComponent("rules.json")
     }
 }

@@ -108,7 +108,7 @@ public struct VolumeInfo: Sendable, Equatable {
     public var used: Int64 { total - available }
 
     public static func forHome() -> VolumeInfo? {
-        let url = FileManager.default.homeDirectoryForCurrentUser
+        let url = UserHome.url
         guard let v = try? url.resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey]),
               let total = v.volumeTotalCapacity
         else { return nil }

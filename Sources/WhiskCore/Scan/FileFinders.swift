@@ -13,7 +13,7 @@ public struct LargeFileFinder: Sendable {
     /// 这些「包」整体当作文件对待，不深入（照片图库等不应拆开删）
     static let packageExtensions: Set<String> = ["app", "photoslibrary", "musiclibrary", "tvlibrary", "fcpbundle", "logicx", "imovielibrary"]
 
-    public init(minSize: Int64 = 500_000_000, roots: [String]? = nil, home: URL = FileManager.default.homeDirectoryForCurrentUser) {
+    public init(minSize: Int64 = 500_000_000, roots: [String]? = nil, home: URL = UserHome.url) {
         self.minSize = minSize
         self.home = home
         self.roots = roots ?? [home.path]
@@ -67,7 +67,7 @@ public struct ProjectArtifactFinder: Sendable {
     public var home: URL
     public var maxDepth: Int
 
-    public init(roots: [String]? = nil, home: URL = FileManager.default.homeDirectoryForCurrentUser, maxDepth: Int = 8) {
+    public init(roots: [String]? = nil, home: URL = UserHome.url, maxDepth: Int = 8) {
         self.home = home
         self.roots = roots ?? [home.path]
         self.maxDepth = maxDepth

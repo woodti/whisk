@@ -41,7 +41,7 @@ public enum EnvFile {
     }
 
     /// 把变量写进 ~/.env（原子写入，权限 600，只有当前用户可读）
-    public static func write(key: String, value: String, home: URL = FileManager.default.homeDirectoryForCurrentUser) throws {
+    public static func write(key: String, value: String, home: URL = UserHome.url) throws {
         let url = home.appendingPathComponent(".env")
         let old = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
         try Data(upsert(old, key: key, value: value).utf8).write(to: url, options: .atomic)
@@ -49,7 +49,7 @@ public enum EnvFile {
     }
 
     /// 合并环境：进程环境变量 < ~/.env < ./.env（越靠后优先级越高）
-    public static func load(home: URL = FileManager.default.homeDirectoryForCurrentUser,
+    public static func load(home: URL = UserHome.url,
                             currentDirectory: String = FileManager.default.currentDirectoryPath,
                             processEnvironment: [String: String] = ProcessInfo.processInfo.environment) -> [String: String] {
         var env = processEnvironment

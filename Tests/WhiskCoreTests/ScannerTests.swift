@@ -45,6 +45,32 @@ import Testing
         #expect(report.metadata["skippedRulesAppRunning"] != nil)
     }
 
+    @Test func runningAppWithoutCacheIsNotReportedAsSkipped() async throws {
+        let home = try FakeHome()
+        try home.file("Library/Caches/com.example.app/data")
+        let ctx = ScanContext(home: home.url, runningBundleIDs: ["com.google.Chrome"])
+        let report = await JunkScanner().scan(context: ctx)
+        #expect(report.metadata["skippedRulesAppRunning"] == nil)
+    }
+
+    @Test func leftoversAreLabelledByLocation() async throws {
+        let home = try FakeHome()
+        try home.file("Library/Caches/com.example.Notes/a")
+        try home.file("Library/Containers/com.example.Notes/b")
+        let app = InstalledApp(path: "/Applications/Notes Pro.app", name: "Notes Pro", bundleID: "com.example.Notes",
+                               version: nil, size: 0, lastUsed: nil, fromAppStore: false)
+        let notes = await LeftoverFinder(home: home.url).leftovers(for: app).compactMap(\.note)
+        #expect(Set(notes) == ["缓存", "沙盒容器"])
+    }
+
+    @Test func ruleManagedCachesAreNotOrphans() async throws {
+        let home = try FakeHome()
+        try home.file("Library/Caches/org.swift.swiftpm/a")
+        try home.file("Library/Caches/com.gonevendor.zzapp/b")
+        let orphans = await LeftoverFinder(home: home.url).orphans(installed: []).map { ($0.path as NSString).lastPathComponent }
+        #expect(orphans == ["com.gonevendor.zzapp"])
+    }
+
     @Test func patternAgeAndWhitelistAreRespected() async throws {
         let home = try FakeHome()
         let old = Date.now.addingTimeInterval(-10 * 86400)

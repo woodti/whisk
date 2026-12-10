@@ -93,7 +93,7 @@ final class AppModel {
     var projectSelection: Set<String> = []
 
     // 空间透镜
-    var lensPath: String = FileManager.default.homeDirectoryForCurrentUser.path
+    var lensPath: String = UserHome.url.path
     var lensNodes: [DiskNode] = []
     var lensLoading = false
     private var lensCache: [String: [DiskNode]] = [:]
@@ -104,7 +104,7 @@ final class AppModel {
     /// 最近一次清理结果，用于横幅
     var lastRecord: CleanRecord?
 
-    let home = FileManager.default.homeDirectoryForCurrentUser
+    let home = UserHome.url
 
     // 定时清理
     var schedules: [ScheduledTask] = ScheduleStore().load()
@@ -268,6 +268,15 @@ final class AppModel {
         let removed = Set(record.entries.map(\.originalPath))
         report?.items.removeAll { removed.contains($0.path) }
         selection.subtract(removed)
+        // 清理过后，原来的总结和「恢复原勾选」都过时了
+        if !removed.isEmpty, var advice {
+            advice.recommendations.removeAll { removed.contains($0.path) }
+            let kept = advice.recommendations.count
+            advice.summary = "已清理 \(removed.count) 项，释放 \(ByteFormat.string(record.entries.reduce(0) { $0 + $1.size }))。"
+                + (kept > 0 ? "剩下的 \(kept) 项是 AI 建议保留或需要你自己确认的，可以展开逐项看理由。" : "")
+            self.advice = advice
+            selectionBeforeAdvice = nil
+        }
     }
 
     func undo(_ record: CleanRecord) {

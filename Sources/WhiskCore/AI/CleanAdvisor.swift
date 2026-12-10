@@ -30,7 +30,7 @@ public struct CleanAdvisor: Sendable {
     public var client: any ChatBackend
     public var home: URL
 
-    public init(client: any ChatBackend, home: URL = FileManager.default.homeDirectoryForCurrentUser) {
+    public init(client: any ChatBackend, home: URL = UserHome.url) {
         self.client = client
         self.home = home
     }

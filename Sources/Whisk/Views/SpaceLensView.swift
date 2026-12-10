@@ -49,19 +49,41 @@ struct SpaceLensView: View {
         }
     }
 
+    /// 面包屑：个人目录里的路径从「个人目录」开始，不展开成 /Users/xxx
+    var crumbs: [(title: String, path: String)] {
+        let home = UserHome.url.path
+        let path = model.lensPath
+        if path == home || path.hasPrefix(home + "/") {
+            var result = [(title: "个人目录", path: home)]
+            var current = home
+            for part in path.dropFirst(home.count).split(separator: "/") {
+                current += "/" + part
+                result.append((String(part), current))
+            }
+            return result
+        }
+        var result = [(title: "磁盘", path: "/")]
+        var current = ""
+        for part in path.split(separator: "/") {
+            current += "/" + part
+            result.append((String(part), current))
+        }
+        return result
+    }
+
     var breadcrumbs: some View {
-        let parts = model.lensPath.split(separator: "/").map(String.init)
+        let items = crumbs
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 2) {
-                Button("磁盘") { model.openLens("/") }
-                    .buttonStyle(.borderless)
-                ForEach(parts.indices, id: \.self) { i in
-                    Image(systemName: "chevron.right")
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                    Button(parts[i]) { model.openLens("/" + parts[...i].joined(separator: "/")) }
+                ForEach(items.indices, id: \.self) { i in
+                    if i > 0 {
+                        Image(systemName: "chevron.right")
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                    }
+                    Button(items[i].title) { model.openLens(items[i].path) }
                         .buttonStyle(.borderless)
-                        .fontWeight(i == parts.count - 1 ? .semibold : .regular)
+                        .fontWeight(i == items.count - 1 ? .semibold : .regular)
                 }
             }
             .padding(.horizontal, 16)

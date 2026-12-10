@@ -40,7 +40,7 @@ var args = Array(CommandLine.arguments.dropFirst())
     return v
 }
 
-let home = FileManager.default.homeDirectoryForCurrentUser
+let home = UserHome.url
 let settings = AppSettings.load()
 let jsonOut = flag("--json")
 let yes = flag("--yes") || flag("-y")

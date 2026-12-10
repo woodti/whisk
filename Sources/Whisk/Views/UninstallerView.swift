@@ -23,6 +23,10 @@ struct UninstallerView: View {
             if mode == 0 { appsView } else { orphansView }
         }
         .onAppear { model.loadApps() }
+        // 切到「残留文件」就直接开始查找，不用再点一次
+        .onChange(of: mode) { _, new in
+            if new == 1, case .idle = model.orphansState { model.loadOrphans() }
+        }
     }
 
     // MARK: 应用
@@ -178,6 +182,7 @@ struct UninstallerView: View {
                 Button("开始查找") { model.loadOrphans() }
                     .buttonStyle(.borderedProminent)
             }
+            .frame(maxHeight: .infinity)
         case .loading:
             ProgressView("正在比对资源库和已安装应用…").frame(maxHeight: .infinity)
         case .loaded:
