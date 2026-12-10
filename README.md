@@ -14,6 +14,7 @@
   <a href="https://woodui.com/whisk/docs/"><img src="https://img.shields.io/badge/Docs-%E6%93%8D%E4%BD%9C%E8%AF%B4%E6%98%8E-0EA5E9?style=flat-square" alt="User Guide" /></a>
   <a href="https://github.com/woodti/whisk/releases/latest"><img src="https://img.shields.io/github/v/release/woodti/whisk?style=flat-square&color=0A84FF&label=Release" alt="Latest Release" /></a>
   <img src="https://img.shields.io/badge/macOS-26%2B%20Apple%20Silicon-111827?style=flat-square&logo=apple&logoColor=white" alt="macOS 26+ Apple Silicon" />
+  <img src="https://img.shields.io/badge/Swift-Pure%20Native-F05138?style=flat-square&logo=swift&logoColor=white" alt="Pure Swift" />
   <img src="https://img.shields.io/badge/Size-~3%20MB-0CA678?style=flat-square" alt="About 3 MB" />
   <img src="https://img.shields.io/badge/Apple-Notarized-0CA678?style=flat-square&logo=apple&logoColor=white" alt="Apple Notarized" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-7950F2?style=flat-square" alt="GPL-3.0 License" /></a>
