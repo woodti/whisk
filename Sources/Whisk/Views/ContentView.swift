@@ -78,7 +78,7 @@ struct FullDiskAccessBanner: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("授予完全磁盘访问权限，扫描会更完整")
                         .font(.callout.weight(.medium))
-                    Text("废纸篓、邮件、Safari 等位置需要这项权限。轻扫只在本机读取，不上传任何文件。")
+                    Text("废纸篓、邮件、Safari 等位置需要这项权限。轻扫清理只在本机读取，不上传任何文件。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

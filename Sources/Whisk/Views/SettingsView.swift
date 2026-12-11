@@ -189,7 +189,7 @@ struct AISettings: View {
         } header: {
             Text("云端")
         } footer: {
-            Text("密钥保存在 ~/.env（只有你能读），不存在轻扫的设置里。解读一次扫描结果通常只要几分钱。")
+            Text("密钥保存在 ~/.env（只有你能读），不存在轻扫清理的设置里。解读一次扫描结果通常只要几分钱。")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -299,8 +299,8 @@ struct PermissionSettings: View {
             }
             Text("""
             没有这项权限也能用，但扫描不到废纸篓、邮件附件、Safari 缓存等受保护的位置。
-            授权后如果状态没有变化，请重新打开轻扫。
-            轻扫只处理当前用户目录和「应用程序」文件夹，从不需要管理员密码，也不碰系统文件。
+            授权后如果状态没有变化，请重新打开轻扫清理。
+            轻扫清理只处理当前用户目录和「应用程序」文件夹，从不需要管理员密码，也不碰系统文件。
             """)
             .font(.caption)
             .foregroundStyle(.secondary)

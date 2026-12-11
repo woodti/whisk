@@ -2,10 +2,10 @@ import AppKit
 import Foundation
 import WhiskCore
 
-// whisk —— 轻扫的命令行版本，和应用共用同一套 Core。
+// whisk —— 轻扫清理的命令行版本，和应用共用同一套 Core。
 
 let usage = """
-轻扫 whisk —— Apple Silicon Mac 清理工具
+轻扫清理 whisk —— Apple Silicon Mac 清理工具
 
 用法：
   whisk scan [--json]                         扫描可清理的垃圾
@@ -216,7 +216,7 @@ case "schedule":
     default:
         let tasks = store.load()
         if jsonOut { printJSON(ScheduleFile(tasks: tasks)); break }
-        if tasks.isEmpty { print("还没有定时任务。在轻扫的「定时清理」里添加。") }
+        if tasks.isEmpty { print("还没有定时任务。在轻扫清理的「定时清理」里添加。") }
         for t in tasks {
             let next = t.enabled ? "\(t.whenText)，下次 \(t.nextRun().formatted(date: .numeric, time: .shortened))" : "已停用"
             print("\(t.enabled ? "●" : "○") \(pad(t.name, 24)) \(t.summary)  \(next)")

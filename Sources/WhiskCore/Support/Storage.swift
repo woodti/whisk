@@ -1,6 +1,6 @@
 import Foundation
 
-/// 轻扫眼里的「个人目录」。平时就是当前用户的个人目录；
+/// 轻扫清理眼里的「个人目录」。平时就是当前用户的个人目录；
 /// 设置环境变量 `WHISK_HOME` 可以换成别的目录，用来演示、截图或手动测试，不碰真实数据。
 public enum UserHome {
     public static var override: URL? {

@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/icon.png" width="112" alt="轻扫图标">
+  <img src="docs/icon.png" width="112" alt="轻扫清理图标">
 </p>
 
-<h1 align="center">轻扫 · Whisk</h1>
+<h1 align="center">轻扫清理 · Whisk</h1>
 
 <p align="center">
   一个又小又快的 Mac 清理工具。安装包 3 MB，扫一遍不到 2 秒。<br>
@@ -130,7 +130,7 @@ brew install --cask woodti/tap/whisk
 
 或者去[官网](https://woodui.com/whisk/download/)下载 DMG，拖进「应用程序」。需要 macOS 26 及以上、Apple Silicon。
 
-第一次打开建议在「系统设置 › 隐私与安全性 › 完全磁盘访问权限」里打开轻扫，不然扫不到废纸篓、邮件附件和 Safari 缓存。
+第一次打开建议在「系统设置 › 隐私与安全性 › 完全磁盘访问权限」里打开轻扫清理，不然扫不到废纸篓、邮件附件和 Safari 缓存。
 
 ## 会不会删错？
 

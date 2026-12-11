@@ -6,7 +6,7 @@ import SwiftUI
 struct WhiskApp: App {
     @State private var model = AppModel()
     var body: some Scene {
-        Window("轻扫", id: "main") {
+        Window("轻扫清理", id: "main") {
             ContentView()
                 .environment(model)
                 .frame(minWidth: 860, minHeight: 560)
@@ -31,7 +31,7 @@ struct WhiskApp: App {
             MenuBarContent()
                 .environment(model)
         } label: {
-            Label("轻扫", systemImage: "sparkles")
+            Label("轻扫清理", systemImage: "sparkles")
         }
         .menuBarExtraStyle(.window)
     }
@@ -50,7 +50,7 @@ struct MenuBarContent: View {
                     .foregroundStyle(.secondary)
             }
             HStack {
-                Button("打开轻扫") {
+                Button("打开轻扫清理") {
                     openWindow(id: "main")
                     NSApp.activate()
                 }

@@ -26,7 +26,7 @@ struct HistoryView: View {
             List {
                 Section {
                     let total = CleanRecord.totalFreed(model.history)
-                    Text("轻扫累计帮你释放了 \(ByteFormat.string(total))")
+                    Text("轻扫清理累计帮你释放了 \(ByteFormat.string(total))")
                         .font(.headline)
                 }
                 ForEach(model.history) { record in

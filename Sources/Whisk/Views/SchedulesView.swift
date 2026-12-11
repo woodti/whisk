@@ -76,7 +76,7 @@ struct SchedulesView: View {
                     set: { model.setBackgroundAgent($0) }
                 )) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("轻扫没打开时也按时运行")
+                        Text("轻扫清理没打开时也按时运行")
                         Text(agentHint)
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -96,8 +96,8 @@ struct SchedulesView: View {
     var agentHint: String {
         switch model.backgroundAgentStatus {
         case .enabled: "已作为登录项在后台运行，每 10 分钟检查一次，到点就运行。"
-        case .requiresApproval: "需要在「系统设置 › 通用 › 登录项」里允许轻扫。"
-        default: "关闭时只在轻扫打开期间运行。开启后会添加一个后台登录项。"
+        case .requiresApproval: "需要在「系统设置 › 通用 › 登录项」里允许轻扫清理。"
+        default: "关闭时只在轻扫清理打开期间运行。开启后会添加一个后台登录项。"
         }
     }
 

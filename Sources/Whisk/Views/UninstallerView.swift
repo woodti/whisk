@@ -84,7 +84,7 @@ struct UninstallerView: View {
                     appDetail(app)
                 } else {
                     ContentUnavailableView("选择一个应用", systemImage: "xmark.app",
-                                           description: Text("轻扫会找出它在资源库里留下的配置、缓存和容器，一起清理。"))
+                                           description: Text("轻扫清理会找出它在资源库里留下的配置、缓存和容器，一起清理。"))
                 }
             }
             .frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)

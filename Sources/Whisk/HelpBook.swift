@@ -39,13 +39,13 @@ struct HelpCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .help) {
-            Button("轻扫使用手册") { HelpBook.open() }
+            Button("轻扫清理使用手册") { HelpBook.open() }
                 .keyboardShortcut("?", modifiers: .command)
             // 标题不读 model.pane，避免切页时整个菜单重建；点的时候再取当前页
             Button("当前页面的帮助") { HelpBook.open(model.pane.helpSlug) }
             Button("键盘快捷键") { HelpBook.open("shortcuts") }
             Divider()
-            Button("轻扫官网") { NSWorkspace.shared.open(HelpBook.website) }
+            Button("轻扫清理官网") { NSWorkspace.shared.open(HelpBook.website) }
             Button("反馈问题…") { NSWorkspace.shared.open(HelpBook.issues) }
         }
     }
