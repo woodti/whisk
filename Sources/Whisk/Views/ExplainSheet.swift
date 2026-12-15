@@ -13,9 +13,7 @@ struct ExplainSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
-                Image(nsImage: NSWorkspace.shared.icon(forFile: request.path))
-                    .resizable()
-                    .frame(width: 32, height: 32)
+                FileIcon(path: request.path, isDirectory: request.isDirectory, size: 32)
                 VStack(alignment: .leading, spacing: 2) {
                     Text((request.path as NSString).lastPathComponent).font(.headline)
                     Text(model.short(request.path))

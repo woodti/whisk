@@ -41,6 +41,12 @@ struct ExplainRequest: Identifiable {
     var modified: Date?
 }
 
+/// 在后台线程执行。和 `Task.detached` 不同，外层任务取消时这里也会跟着取消。
+@concurrent
+func offMain<T: Sendable>(_ work: @Sendable () async -> T) async -> T {
+    await work()
+}
+
 enum LoadState: Equatable {
     case idle, loading, loaded
 }
@@ -51,23 +57,33 @@ final class AppModel {
     var settings = AppSettings.load() {
         didSet { if settings != oldValue { try? settings.save(); refreshAI() } }
     }
-    var volume = VolumeInfo.forHome()
-    var hasFullDiskAccess = Permissions.hasFullDiskAccess()
+    /// 启动后在后台查询，查到之前为 nil
+    var volume: VolumeInfo?
+    /// 查到结果之前当作有权限，免得提示条闪一下
+    var hasFullDiskAccess = true
+    private var systemStateTask: Task<Void, Never>?
 
     // 智能扫描
     var scanning = false
     var scanProgress = ScanProgress(message: "", fraction: 0)
     var report: ScanReport?
     var selection: Set<String> = []
+    /// 扫描时正在运行的应用：Bundle ID → 名字
+    private(set) var runningAppNames: [String: String] = [:]
     private var scanTask: Task<Void, Never>?
 
     // AI
     /// 当前可用的模型；nil 表示没配置
     var ai: (any ChatBackend)?
     /// Apple 智能是否可用，不可用时的原因
-    var appleAI = AppleChatClient.availability
-    private var noteCache: AINoteCache?
-    var advice: AIAdvice?
+    var appleAI: (available: Bool, reason: String?) = (false, nil)
+    private var aiTask: Task<Void, Never>?
+    var advice: AIAdvice? {
+        didSet {
+            recommendations = Dictionary((advice?.recommendations ?? []).map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
+        }
+    }
+    private var recommendations: [String: AIRecommendation] = [:]
     var adviceLoading = false
     var adviceError: String?
     /// 应用 AI 补丁前的勾选，用于撤销
@@ -88,19 +104,27 @@ final class AppModel {
     var largeFiles: [CleanItem] = []
     var largeState = LoadState.idle
     var largeSelection: Set<String> = []
+    private var largeTask: Task<Void, Never>?
     var projects: [CleanItem] = []
     var projectsState = LoadState.idle
     var projectSelection: Set<String> = []
+    private var projectsTask: Task<Void, Never>?
 
     // 空间透镜
     var lensPath: String = UserHome.url.path
     var lensNodes: [DiskNode] = []
     var lensLoading = false
-    private var lensCache: [String: [DiskNode]] = [:]
+    /// 最近看过的文件夹，最多留 `lensCacheLimit` 个
+    private var lensCache: [(path: String, nodes: [DiskNode])] = []
+    private static let lensCacheLimit = 16
+    private var lensTask: Task<Void, Never>?
 
     // 清理
     var cleaning = false
-    var history: [CleanRecord] = HistoryStore().load()
+    /// 只在「清理记录」页面打开时才在内存里，nil 表示没有加载
+    private(set) var history: [CleanRecord]?
+    private(set) var historyTotal: Int64 = 0
+    private var showsHistory = false
     /// 最近一次清理结果，用于横幅
     var lastRecord: CleanRecord?
 
@@ -111,21 +135,35 @@ final class AppModel {
     var runningScheduleIDs: Set<UUID> = []
     var backgroundAgentStatus: SMAppService.Status = .notRegistered
     private var scheduleTimer: Timer?
-    static let agent = SMAppService.agent(plistName: "app.whisk.mac.schedule.plist")
+    nonisolated static let agentPlist = "app.whisk.mac.schedule.plist"
+    static let agent = SMAppService.agent(plistName: agentPlist)
 
     init() {
         refreshAI()
-        backgroundAgentStatus = Self.agent.status
+        refreshSystemState()
         // 应用打开时每分钟检查一次到期任务（后台登录项开启时交给它）
         scheduleTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in
             Task { @MainActor in self.runDueSchedules() }
         }
-        Task { runDueSchedules() }
+        scheduleTimer?.tolerance = 10
+        Task {
+            backgroundAgentStatus = await offMain { SMAppService.agent(plistName: Self.agentPlist).status }
+            runDueSchedules()
+        }
     }
 
     func refreshAI() {
-        appleAI = AppleChatClient.availability
-        ai = AIProvider.resolve(settings: settings, env: EnvFile.load(), appleAvailable: appleAI.available)
+        aiTask?.cancel()
+        let settings = settings
+        aiTask = Task {
+            let (apple, backend) = await offMain {
+                let apple = AppleChatClient.availability
+                return (apple, AIProvider.resolve(settings: settings, env: EnvFile.load(), appleAvailable: apple.available))
+            }
+            guard !Task.isCancelled else { return }
+            appleAI = apple
+            ai = backend
+        }
     }
 
     /// 把 DeepSeek 密钥写进 ~/.env（密钥不存在应用设置里）
@@ -139,10 +177,13 @@ final class AppModel {
 
     /// 只在值变化时赋值，避免无谓地触发界面更新
     func refreshSystemState() {
-        let v = VolumeInfo.forHome()
-        if v != volume { volume = v }
-        let fda = Permissions.hasFullDiskAccess()
-        if fda != hasFullDiskAccess { hasFullDiskAccess = fda }
+        systemStateTask?.cancel()
+        systemStateTask = Task {
+            let (v, fda) = await offMain { (VolumeInfo.forHome(), Permissions.hasFullDiskAccess()) }
+            guard !Task.isCancelled else { return }
+            if v != volume { volume = v }
+            if fda != hasFullDiskAccess { hasFullDiskAccess = fda }
+        }
     }
 
     func short(_ path: String) -> String { PathTools.abbreviate(path, home: home) }
@@ -158,19 +199,23 @@ final class AppModel {
         lastRecord = nil
         scanProgress = ScanProgress(message: "正在准备…", fraction: 0)
         refreshSystemState()
-        let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
+        runningAppNames = Dictionary(NSWorkspace.shared.runningApplications.compactMap { app in
+            app.bundleIdentifier.map { ($0, app.localizedName ?? $0) }
+        }, uniquingKeysWith: { a, _ in a })
+        let running = Set(runningAppNames.keys)
         let context = ScanContext(excludedPaths: settings.excludedPaths, runningBundleIDs: running)
         let rulesURL = AppPaths.userRulesFile()
         scanTask = Task {
-            let report = await Task.detached(priority: .userInitiated) {
+            let report = await offMain {
                 await JunkScanner.withUserRules(at: rulesURL).scan(context: context) { p in
                     Task { @MainActor in if self.scanning { self.scanProgress = p } }
                 }
-            }.value
+            }
             guard !Task.isCancelled else { return }
             self.report = report
             self.selection = report.defaultSelection
             self.scanning = false
+            await self.aiTask?.value
             // 扫完自动让 AI 解读，用户不用找按钮
             if self.ai != nil && self.settings.aiAutoReview && !report.items.isEmpty { self.requestAdvice() }
         }
@@ -193,12 +238,12 @@ final class AppModel {
         adviceError = nil
         // 重新解读前先恢复原勾选，避免补丁叠加
         if let before = selectionBeforeAdvice { selection = before; selectionBeforeAdvice = nil }
-        var cache = noteCache ?? AINoteCache.load()
         Task {
+            var cache = await offMain { AINoteCache.load() }
             do {
                 let advice = try await CleanAdvisor(client: ai).review(items: items, cache: &cache)
-                self.noteCache = cache
-                try? cache.save()
+                let updated = cache
+                await offMain { try? updated.save() }
                 self.advice = advice
                 let patch = CleanAdvisor.patch(from: advice, items: items)
                 self.selectionBeforeAdvice = self.selection
@@ -217,7 +262,7 @@ final class AppModel {
     }
 
     func recommendation(for path: String) -> AIRecommendation? {
-        advice?.recommendations.first { $0.path == path }
+        recommendations[path]
     }
 
     func explain(_ item: CleanItem) {
@@ -254,8 +299,9 @@ final class AppModel {
             }
         }
 
-        try? HistoryStore().append(record)
-        history = HistoryStore().load()
+        let finished = record
+        await offMain { try? HistoryStore().append(finished) }
+        await reloadHistory()
         lastRecord = record
         refreshSystemState()
         lensCache.removeAll()
@@ -280,12 +326,43 @@ final class AppModel {
     }
 
     func undo(_ record: CleanRecord) {
-        let (updated, _) = Cleaner.undo(record)
-        try? HistoryStore().replace(updated)
-        history = HistoryStore().load()
-        if lastRecord?.id == record.id { lastRecord = nil }
-        refreshSystemState()
-        lensCache.removeAll()
+        guard !cleaning else { return }
+        cleaning = true
+        Task {
+            await offMain {
+                let (updated, _) = Cleaner.undo(record)
+                try? HistoryStore().replace(updated)
+            }
+            await reloadHistory()
+            if lastRecord?.id == record.id { lastRecord = nil }
+            cleaning = false
+            refreshSystemState()
+            lensCache.removeAll()
+        }
+    }
+
+    // MARK: 清理记录
+
+    func openHistory() async {
+        showsHistory = true
+        await reloadHistory()
+    }
+
+    /// 离开页面就释放：几百次清理的明细可能有几万条
+    func closeHistory() {
+        showsHistory = false
+        history = nil
+    }
+
+    private func reloadHistory() async {
+        guard showsHistory else { return }
+        let (records, total) = await offMain {
+            let records = HistoryStore().load()
+            return (records, CleanRecord.totalFreed(records))
+        }
+        guard showsHistory else { return }
+        history = records
+        historyTotal = total
     }
 
     // MARK: 应用卸载
@@ -294,7 +371,7 @@ final class AppModel {
         guard appsState == .idle || force else { return }
         appsState = .loading
         Task {
-            let apps = await Task.detached { await AppInventory().listWithSizes() }.value
+            let apps = await offMain { await AppInventory().listWithSizes() }
             self.apps = apps
             self.appsState = .loaded
         }
@@ -303,7 +380,7 @@ final class AppModel {
     func loadLeftovers(for app: InstalledApp) {
         guard leftovers[app.id] == nil else { return }
         Task {
-            let items = await Task.detached { await LeftoverFinder().leftovers(for: app) }.value
+            let items = await offMain { await LeftoverFinder().leftovers(for: app) }
             self.leftovers[app.id] = items
             self.leftoverSelection.formUnion(items.map(\.path))
         }
@@ -323,8 +400,10 @@ final class AppModel {
     func loadOrphans() {
         orphansState = .loading
         Task {
-            let installed = apps.isEmpty ? AppInventory().list() : apps
-            let items = await Task.detached { await LeftoverFinder().orphans(installed: installed) }.value
+            let known = apps
+            let items = await offMain {
+                await LeftoverFinder().orphans(installed: known.isEmpty ? AppInventory().list() : known)
+            }
             self.orphans = items
             self.orphanSelection = []
             self.orphansState = .loaded
@@ -336,8 +415,11 @@ final class AppModel {
     func loadLargeFiles() {
         largeState = .loading
         let min = Int64(settings.largeFileThresholdMB) * 1_000_000
-        Task {
-            let items = await Task.detached { LargeFileFinder(minSize: min).find() }.value
+        // 换了体积条件就停掉上一次查找，免得旧结果后到、盖掉新的
+        largeTask?.cancel()
+        largeTask = Task {
+            let items = await offMain { LargeFileFinder(minSize: min).find() }
+            guard !Task.isCancelled else { return }
             self.largeFiles = items
             self.largeSelection = []
             self.largeState = .loaded
@@ -346,8 +428,10 @@ final class AppModel {
 
     func loadProjects() {
         projectsState = .loading
-        Task {
-            let items = await Task.detached { await ProjectArtifactFinder().find() }.value
+        projectsTask?.cancel()
+        projectsTask = Task {
+            let items = await offMain { await ProjectArtifactFinder().find() }
+            guard !Task.isCancelled else { return }
             self.projects = items
             self.projectSelection = Set(items.filter { $0.risk == .safe }.map(\.path))
             self.projectsState = .loaded
@@ -362,25 +446,28 @@ final class AppModel {
     // MARK: 空间透镜
 
     func openLens(_ path: String) {
+        // 离开还没统计完的文件夹，就别再占着磁盘
+        lensTask?.cancel()
         lensPath = path
-        if let cached = lensCache[path] {
-            lensNodes = cached
+        if let cached = lensCache.first(where: { $0.path == path }) {
+            lensNodes = cached.nodes
+            lensLoading = false
             return
         }
         lensLoading = true
         lensNodes = []
-        Task {
-            let nodes = await Task.detached { await SpaceLens.children(of: path) }.value
-            self.lensCache[path] = nodes
-            if self.lensPath == path {
-                self.lensNodes = nodes
-                self.lensLoading = false
-            }
+        lensTask = Task {
+            let nodes = await offMain { await SpaceLens.children(of: path) }
+            guard !Task.isCancelled else { return }
+            self.lensCache.append((path, nodes))
+            if self.lensCache.count > Self.lensCacheLimit { self.lensCache.removeFirst() }
+            self.lensNodes = nodes
+            self.lensLoading = false
         }
     }
 
     func reloadLens() {
-        lensCache[lensPath] = nil
+        lensCache.removeAll { $0.path == lensPath }
         openLens(lensPath)
     }
 
@@ -403,14 +490,14 @@ final class AppModel {
     func previewSchedule(_ task: ScheduledTask) async -> [CleanItem] {
         let settings = settings
         let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
-        return await Task.detached {
+        return await offMain {
             var items = await ScheduleRunner(settings: settings).matches(for: task, runningBundleIDs: running)
             if task.kind == .folder {
                 let sizes = await DiskUsage.allocatedSizes(ofPaths: items.map(\.path))
                 for i in items.indices { items[i].size = sizes[items[i].path] ?? 0 }
             }
             return items.sorted { $0.size > $1.size }
-        }.value
+        }
     }
 
     func runSchedule(_ task: ScheduledTask) {
@@ -422,8 +509,8 @@ final class AppModel {
             let (updated, record) = await Task.detached {
                 await ScheduleRunner(settings: settings).run(task, runningBundleIDs: running)
             }.value
-            try? HistoryStore().append(record)
-            self.history = HistoryStore().load()
+            await offMain { try? HistoryStore().append(record) }
+            await self.reloadHistory()
             if let i = self.schedules.firstIndex(where: { $0.id == task.id }) {
                 self.schedules[i].lastRun = updated.lastRun
                 self.schedules[i].lastFreedBytes = updated.lastFreedBytes
@@ -437,7 +524,8 @@ final class AppModel {
 
     func runDueSchedules() {
         guard backgroundAgentStatus != .enabled else {
-            schedules = ScheduleStore().load() // 后台跑过的结果同步进来
+            let saved = ScheduleStore().load() // 后台跑过的结果同步进来
+            if saved != schedules { schedules = saved }
             return
         }
         for task in schedules where task.isDue() { runSchedule(task) }

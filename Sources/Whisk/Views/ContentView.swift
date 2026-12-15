@@ -112,6 +112,7 @@ struct CleanResultBanner: View {
             Spacer()
             if record.canUndo {
                 Button("撤销") { model.undo(record) }
+                    .disabled(model.cleaning)
             }
             Button {
                 model.lastRecord = nil

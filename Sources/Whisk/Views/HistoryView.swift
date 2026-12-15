@@ -6,6 +6,8 @@ struct HistoryView: View {
 
     var body: some View {
         content
+            .task { await model.openHistory() }
+            .onDisappear { model.closeHistory() }
             .toolbar {
                 Button {
                     let trash = UserHome.override?.appendingPathComponent(".Trash")
@@ -19,17 +21,18 @@ struct HistoryView: View {
     }
 
     @ViewBuilder var content: some View {
-        if model.history.isEmpty {
+        if model.history == nil {
+            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if let history = model.history, history.isEmpty {
             ContentUnavailableView("还没有清理记录", systemImage: "clock.arrow.circlepath",
                                    description: Text("每次清理都会记在这里。移到废纸篓的内容，只要废纸篓还没清空，就能一键放回原处。"))
-        } else {
+        } else if let history = model.history {
             List {
                 Section {
-                    let total = CleanRecord.totalFreed(model.history)
-                    Text("轻扫清理累计帮你释放了 \(ByteFormat.string(total))")
+                    Text("轻扫清理累计帮你释放了 \(ByteFormat.string(model.historyTotal))")
                         .font(.headline)
                 }
-                ForEach(model.history) { record in
+                ForEach(history) { record in
                     DisclosureGroup {
                         ForEach(record.entries, id: \.originalPath) { entry in
                             HStack {
@@ -59,8 +62,9 @@ struct HistoryView: View {
                             }
                             Spacer()
                             Text(ByteFormat.string(record.freedBytes)).monospacedDigit()
-                            if record.canUndo, record.undoableCount() > 0 {
+                            if record.canRestore() {
                                 Button("撤销") { model.undo(record) }
+                                    .disabled(model.cleaning)
                             } else if record.mode == .permanent {
                                 Text("已删除").font(.caption).foregroundStyle(.secondary)
                             }

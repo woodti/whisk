@@ -95,9 +95,7 @@ struct SpaceLensView: View {
         let total = max(model.lensNodes.reduce(0) { $0 + $1.size }, 1)
         return List(model.lensNodes, selection: $selected) { node in
             HStack(spacing: 10) {
-                Image(nsImage: NSWorkspace.shared.icon(forFile: node.path))
-                    .resizable()
-                    .frame(width: 20, height: 20)
+                FileIcon(path: node.path, isDirectory: node.isDirectory)
                 Text(node.name)
                     .lineLimit(1)
                     .frame(minWidth: 160, alignment: .leading)

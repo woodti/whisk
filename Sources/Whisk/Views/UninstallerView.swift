@@ -58,9 +58,7 @@ struct UninstallerView: View {
                 } else {
                     List(filteredApps, selection: $model.selectedAppID) { app in
                         HStack(spacing: 8) {
-                            Image(nsImage: NSWorkspace.shared.icon(forFile: app.path))
-                                .resizable()
-                                .frame(width: 28, height: 28)
+                            FileIcon(path: app.path, isDirectory: true, size: 28)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(app.name).lineLimit(1)
                                 Text(app.lastUsed.map { "上次使用：\($0.relativeText)" } ?? "没有使用记录")
@@ -100,9 +98,7 @@ struct UninstallerView: View {
         let leftoverSize = (items ?? []).filter { model.leftoverSelection.contains($0.path) }.reduce(0) { $0 + $1.size }
         return VStack(spacing: 0) {
             HStack(spacing: 14) {
-                Image(nsImage: NSWorkspace.shared.icon(forFile: app.path))
-                    .resizable()
-                    .frame(width: 56, height: 56)
+                FileIcon(path: app.path, isDirectory: true, size: 56)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(app.name).font(.title2.weight(.semibold))
                     Text([app.version.map { "版本 \($0)" }, app.bundleID, app.fromAppStore ? "App Store" : nil]

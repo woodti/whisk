@@ -286,7 +286,7 @@ struct SmartScanView: View {
     func runningAppNames(_ ids: [JSONValue]) -> String {
         let names = ids.compactMap { v -> String? in
             guard case .string(let id) = v else { return nil }
-            return NSRunningApplication.runningApplications(withBundleIdentifier: id).first?.localizedName ?? id
+            return model.runningAppNames[id] ?? id
         }
         return names.count > 4 ? names.prefix(4).joined(separator: "、") + " 等 \(names.count) 个应用" : names.joined(separator: "、")
     }
@@ -335,9 +335,7 @@ struct ItemRow: View {
             Toggle(isOn: $isOn) { EmptyView() }
                 .toggleStyle(.checkbox)
                 .labelsHidden()
-            Image(nsImage: NSWorkspace.shared.icon(forFile: item.path))
-                .resizable()
-                .frame(width: 20, height: 20)
+            FileIcon(path: item.path, isDirectory: item.isDirectory)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
                     Text(title).lineLimit(1)
