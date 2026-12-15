@@ -117,7 +117,7 @@ public struct JunkScanner: Sendable {
 
         var items: [CleanItem] = []
         let total = list.count
-        let concurrency = ProcessInfo.processInfo.activeProcessorCount
+        let concurrency = DiskUsage.defaultConcurrency
         await withTaskGroup(of: CleanItem?.self) { group in
             var iterator = list.makeIterator()
             func add(_ c: Candidate) {
@@ -132,10 +132,14 @@ public struct JunkScanner: Sendable {
             }
             for _ in 0..<concurrency { if let c = iterator.next() { add(c) } }
             var done = 0
+            // 进度最多每 50 毫秒报一次，界面看着连续，又不用反复重绘
+            var lastReport = ContinuousClock.now
             while let item = await group.next() {
                 done += 1
                 if let item { items.append(item) }
-                if done % 8 == 0 || done == total {
+                let now = ContinuousClock.now
+                if now - lastReport >= .milliseconds(50) || done == total {
+                    lastReport = now
                     progress?(ScanProgress(message: item.map { PathTools.abbreviate($0.path, home: context.home) } ?? "正在统计…",
                                            fraction: Double(done) / Double(max(total, 1))))
                 }

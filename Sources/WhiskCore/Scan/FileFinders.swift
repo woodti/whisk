@@ -22,7 +22,7 @@ public struct LargeFileFinder: Sendable {
     public func find(limit: Int = 500) -> [CleanItem] {
         var result: [CleanItem] = []
         let libraryPath = home.path + "/Library"
-        DiskUsage.walk(roots: roots) { e, _ in
+        DiskUsage.walk(roots: roots, includeFile: { Int64($0.st_blocks) * 512 >= minSize }) { e, _ in
             if Task.isCancelled { return .stop }
             if e.isDirectory {
                 if roots.contains(e.path) { return .next }
@@ -81,7 +81,7 @@ public struct ProjectArtifactFinder: Sendable {
 
         for root in roots {
             let baseDepth = root.split(separator: "/").count
-            DiskUsage.walk(roots: [root]) { e, _ in
+            DiskUsage.walk(roots: [root], includeFile: { _ in false }) { e, _ in
                 if Task.isCancelled { return .stop }
                 guard e.isDirectory else { return .next }
                 if e.path == root { return .next }
@@ -137,7 +137,7 @@ public enum SpaceLens {
             dirs[p] = type == .typeDirectory
             paths.append(p)
         }
-        let sizes = await DiskUsage.allocatedSizes(ofPaths: paths)
+        let sizes = await DiskUsage.allocatedSizes(ofPaths: paths, splitLarge: true)
         return paths.map {
             DiskNode(path: $0, name: ($0 as NSString).lastPathComponent, size: sizes[$0] ?? 0, isDirectory: dirs[$0] ?? false)
         }.sorted { $0.size > $1.size }

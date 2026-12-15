@@ -83,6 +83,11 @@ public struct CleanRecord: Codable, Sendable, Identifiable {
     public var freedBytes: Int64 { entries.reduce(0) { $0 + $1.size } }
     public var canUndo: Bool { entries.contains(where: \.isUndoable) }
 
+    /// 至少有一项还能放回原处。找到一个就停，不用逐个查盘。
+    public func canRestore(exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> Bool {
+        entries.contains { e in e.isUndoable && e.trashedPath.map(exists) == true }
+    }
+
     /// 还能放回原处的条目数：废纸篓清空后，记录里的文件就找不到了
     public func undoableCount(exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> Int {
         entries.filter { e in e.isUndoable && e.trashedPath.map(exists) == true }.count
@@ -180,7 +185,21 @@ extension CleanRecord {
     /// 新的一次清理会让旧记录里的一些条目失效：
     /// 从废纸篓永久删除了它们，或者同名位置放进了别的文件。
     public mutating func markPurged(by newer: CleanRecord) {
-        let touched = Set(newer.entries.flatMap { [$0.originalPath] + ($0.trashedPath.map { [$0] } ?? []) })
+        markPurged(touched: newer.touchedPaths)
+    }
+
+    /// 这次清理动过的路径：原位置和废纸篓里的位置
+    var touchedPaths: Set<String> {
+        var paths = Set<String>(minimumCapacity: entries.count * 2)
+        for e in entries {
+            paths.insert(e.originalPath)
+            if let t = e.trashedPath { paths.insert(t) }
+        }
+        return paths
+    }
+
+    mutating func markPurged(touched: Set<String>) {
+        guard !touched.isEmpty else { return }
         for i in entries.indices where entries[i].isUndoable {
             if let t = entries[i].trashedPath, touched.contains(t) { entries[i].purged = true }
         }
