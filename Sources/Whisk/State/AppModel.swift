@@ -169,12 +169,20 @@ final class AppModel {
     }
 
     /// 把 DeepSeek 密钥写进 ~/.env（密钥不存在应用设置里）
-    func saveDeepSeekKey(_ key: String) throws {
+    func saveDeepSeekKey(_ key: String, variable: String = "DEEPSEEK_API") throws {
         let k = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !k.isEmpty else { return }
-        try EnvFile.write(key: "DEEPSEEK_API", value: k)
+        try EnvFile.write(key: variable, value: k)
         if settings.aiProvider == .local || settings.aiProvider == .apple { settings.aiProvider = .cloud }
         refreshAI()
+    }
+
+    /// 在「问 AI」弹窗里输入密钥：保存、打开 AI，并等新配置生效
+    func setUpAI(key: String) async throws {
+        // 正在用的密钥被拒绝时替换同一个变量，否则新密钥会被旧的盖住
+        let source = (ai as? ChatClient)?.config.source ?? ""
+        try saveDeepSeekKey(key, variable: source.hasSuffix("_KEY") ? source : "DEEPSEEK_API")
+        await aiTask?.value
     }
 
     /// 只在值变化时赋值，避免无谓地触发界面更新

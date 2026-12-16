@@ -60,6 +60,25 @@ import Testing
 }
 
 @Suite struct AITests {
+    @Test func answerKeepsCommandLinesApart() {
+        let answer = "**更好的做法**：用官方命令：\n```bash\nxcrun simctl delete unavailable\nxcrun simctl erase all\n```\n之后重启模拟器。"
+        #expect(AnswerBlock.parse(answer) == [
+            .text("**更好的做法**：用官方命令："),
+            .code("xcrun simctl delete unavailable\nxcrun simctl erase all"),
+            .text("之后重启模拟器。"),
+        ])
+        // 还在输出、代码块没写完
+        #expect(AnswerBlock.parse("试试：\n```bash\nbrew cleanup") == [.text("试试："), .code("brew cleanup")])
+        #expect(AnswerBlock.parse("第一行\n\n第二行") == [.text("第一行\n\n第二行")])
+        #expect(AnswerBlock.parse("").isEmpty)
+    }
+
+    @Test func rejectedKeyAsksForNewOne() {
+        #expect(AIError.http(401, "Authentication Fails").isUnauthorized)
+        #expect(!AIError.http(500, "").isUnauthorized)
+        #expect(!AIError.notConfigured.isUnauthorized)
+    }
+
     @Test func envParsing() {
         let env = EnvFile.parse("""
         # comment

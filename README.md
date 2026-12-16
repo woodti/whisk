@@ -139,7 +139,7 @@ brew install --cask woodti/tap/whisk
 
 ## 关于 AI
 
-AI 是可选的，不配也能正常用。想用的话在「设置 › AI」里选一种：
+AI 是可选的，不配也能正常用。第一次点 <kbd>?</kbd> 时直接粘贴密钥就行，也可以在「设置 › AI」里选一种：
 
 - 粘贴 DeepSeek 的密钥（一次扫描通常几分钱）
 - 用本机的 Ollama 或 LM Studio，完全不联网

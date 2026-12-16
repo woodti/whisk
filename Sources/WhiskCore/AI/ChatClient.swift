@@ -17,10 +17,17 @@ public enum AIError: LocalizedError, Sendable {
     case http(Int, String)
     case badResponse(String)
 
+    /// 密钥被接口拒绝，重新输入密钥就能解决
+    public var isUnauthorized: Bool {
+        if case .http(401, _) = self { true } else { false }
+    }
+
     public var errorDescription: String? {
         switch self {
         case .notConfigured: "还没有可用的 AI。请在设置的「AI」里粘贴 DeepSeek 密钥，或选择本机模型。"
         case .badURL: "AI 接口地址不正确"
+        case .http(401, _): "密钥不对或已经失效，请重新输入。"
+        case .http(402, _): "账户余额不足，充值后再试。"
         case .http(let code, let body): "AI 接口返回 \(code)：\(body.prefix(200))"
         case .badResponse(let s): "无法解析 AI 返回：\(s.prefix(200))"
         }

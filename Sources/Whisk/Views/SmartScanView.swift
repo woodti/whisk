@@ -367,7 +367,6 @@ struct ItemRow: View {
             }
             .buttonStyle(.borderless)
             .help("问 AI：这是什么、能删吗？")
-            .disabled(model.ai == nil)
         }
         .contextMenu { ItemContextMenu(item: item) }
     }
