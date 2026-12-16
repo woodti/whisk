@@ -157,6 +157,15 @@ whisk clean --yes   # 清理能放心删的
 whisk large         # 找大文件
 ```
 
+## 交流群
+
+用着有问题、想要什么新功能，或者想聊聊 Mac 清理，微信扫码进群。
+
+<p align="center">
+  <img src="docs/images/wechat-group.png" width="220" alt="微信交流群二维码"><br>
+  <sub>二维码 12 月 24 日前有效。过期了可以在 <a href="https://github.com/woodti/whisk/issues">Issues</a> 里说一声，我来更新。</sub>
+</p>
+
 ## 致谢
 
 本项目分享于 [LINUX DO](https://linux.do/) —— 真诚、友善、团结、专业的技术社区。
