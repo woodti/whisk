@@ -114,11 +114,7 @@ struct SchedulesView: View {
                 HStack(spacing: 6) {
                     Text(task.name).font(.headline)
                     if task.mode == .permanent {
-                        Text("直接删除")
-                            .font(.caption2.weight(.medium))
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(.red.opacity(0.12), in: .capsule)
-                            .foregroundStyle(.red)
+                        StatusTag("直接删除", color: .red)
                     }
                 }
                 Text(task.summary)
@@ -186,59 +182,58 @@ struct ScheduleEditor: View {
     @State private var previewing = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            Form {
-                TextField("名称", text: $task.name)
-                Picker("清理什么", selection: $task.kind) {
-                    ForEach(ScheduledTask.Kind.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                if task.kind == .folder {
-                    LabeledContent("文件夹") {
-                        HStack {
-                            TextField("", text: $task.folderPath, prompt: Text("~/Downloads"))
-                                .labelsHidden()
-                            Button("选择…") { chooseFolder() }
-                        }
-                    }
-                    TextField("文件名匹配", text: $task.pattern, prompt: Text("*.dmg, *.pkg"))
-                    Toggle("包含子文件夹里的文件", isOn: $task.recursive)
-                    Stepper(value: $task.minAgeDays, in: 0...3650, step: task.minAgeDays >= 30 ? 30 : 1) {
-                        Text(task.minAgeDays == 0 ? "不限修改时间" : "只清理 \(task.minAgeDays) 天前修改的")
-                    }
-                } else {
-                    Text("和「智能扫描」相同的规则，只清理标记为可放心清理的项目；需要确认的项目和废纸篓不会动。正在运行的浏览器会被跳过。")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Picker("频率", selection: $task.frequency) {
-                    ForEach(ScheduledTask.Frequency.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                timeFields
-                LabeledContent("下次运行") {
-                    Text(ScheduleTime.format(nextRunPreview))
-                        .foregroundStyle(.secondary)
-                }
-                Picker("清理方式", selection: $task.mode) {
-                    ForEach(CleanMode.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                if task.mode == .permanent {
-                    Label("直接删除无法撤销，建议先预览确认匹配结果。", systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.orange)
-                        .font(.callout)
-                }
-                Section {
-                    previewSection
-                } header: {
+        Form {
+            TextField("名称", text: $task.name)
+            Picker("清理什么", selection: $task.kind) {
+                ForEach(ScheduledTask.Kind.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            if task.kind == .folder {
+                LabeledContent("文件夹") {
                     HStack {
-                        Text("预览：现在运行会清理")
-                        Spacer()
-                        Button("刷新预览") { runPreview() }
-                            .disabled(previewing)
+                        TextField("", text: $task.folderPath, prompt: Text("~/Downloads"))
+                            .labelsHidden()
+                        Button("选择…") { chooseFolder() }
                     }
+                }
+                TextField("文件名匹配", text: $task.pattern, prompt: Text("*.dmg, *.pkg"))
+                Toggle("包含子文件夹里的文件", isOn: $task.recursive)
+                Stepper(value: $task.minAgeDays, in: 0...3650, step: task.minAgeDays >= 30 ? 30 : 1) {
+                    Text(task.minAgeDays == 0 ? "不限修改时间" : "只清理 \(task.minAgeDays) 天前修改的")
+                }
+            } else {
+                Text("和「智能扫描」相同的规则，只清理标记为可放心清理的项目；需要确认的项目和废纸篓不会动。正在运行的浏览器会被跳过。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Picker("频率", selection: $task.frequency) {
+                ForEach(ScheduledTask.Frequency.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            timeFields
+            LabeledContent("下次运行") {
+                Text(ScheduleTime.format(nextRunPreview))
+                    .foregroundStyle(.secondary)
+            }
+            Picker("清理方式", selection: $task.mode) {
+                ForEach(CleanMode.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            if task.mode == .permanent {
+                Label("直接删除无法撤销，建议先预览确认匹配结果。", systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+                    .font(.callout)
+            }
+            Section {
+                previewSection
+            } header: {
+                HStack {
+                    Text("预览：现在运行会清理")
+                    Spacer()
+                    Button("刷新预览") { runPreview() }
+                        .disabled(previewing)
                 }
             }
-            .formStyle(.grouped)
-
+        }
+        .formStyle(.grouped)
+        .safeAreaBar(edge: .bottom) {
             HStack {
                 HelpButton(slug: "schedules")
                 Text("所有路径都会经过安全检查：只处理个人目录，不碰文稿、钥匙串、iCloud 等受保护位置。")

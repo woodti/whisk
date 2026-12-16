@@ -8,6 +8,7 @@ struct CleanItemList: View {
     @Binding var selection: Set<String>
     var origin: String
     var emptyText: String
+    var hint: String?
     var onCleaned: (Set<String>) -> Void
     @State private var confirming = false
 
@@ -22,6 +23,12 @@ struct CleanItemList: View {
                     if let record = model.lastRecord, record.origin == origin {
                         CleanResultBanner(record: record)
                     }
+                    if let hint {
+                        Text(hint)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .listRowSeparator(.hidden)
+                    }
                     ForEach(items) { item in
                         ItemRow(item: item, isOn: Binding(
                             get: { selection.contains(item.path) },
@@ -31,22 +38,18 @@ struct CleanItemList: View {
                 }
                 .listStyle(.inset)
                 .safeAreaBar(edge: .bottom) {
-                    HStack {
+                    ActionBar {
                         Button(chosen.count == items.count ? "全不选" : "全选") {
                             selection = chosen.count == items.count ? [] : Set(items.map(\.path))
                         }
                         Text("已选 \(chosen.count) 项，共 \(ByteFormat.string(total))")
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
-                        Spacer()
+                    } action: {
                         Button("移到废纸篓") { confirming = true }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.large)
                             .keyboardShortcut(.delete, modifiers: .command)
                             .disabled(chosen.isEmpty || model.cleaning)
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 12)
                 }
             }
         }
@@ -91,6 +94,9 @@ struct LargeFilesView: View {
                     .fixedSize()
                     .help("只列出大于这个体积的文件")
                     .onChange(of: model.settings.largeFileThresholdMB) { model.loadLargeFiles() }
+                }
+                ToolbarSpacer(.fixed)
+                ToolbarItem {
                     Button { model.loadLargeFiles() } label: { Label("重新查找", systemImage: "arrow.clockwise") }
                 }
             }
@@ -119,17 +125,10 @@ struct ProjectsView: View {
             if model.projectsState == .loading {
                 ProgressView("正在查找 node_modules、.build、target 等目录…")
             } else {
-                VStack(spacing: 0) {
-                    Text("这些目录都能用 npm install、swift build、cargo build 等命令重新生成。已默认勾选 30 天以上没动过的项目。")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 10)
-                    CleanItemList(items: model.projects, selection: $model.projectSelection, origin: "projects",
-                                  emptyText: "没有找到项目依赖或构建产物") { removed in
-                        model.projects.removeAll { removed.contains($0.path) }
-                    }
+                CleanItemList(items: model.projects, selection: $model.projectSelection, origin: "projects",
+                              emptyText: "没有找到项目依赖或构建产物",
+                              hint: "这些目录都能用 npm install、swift build、cargo build 等命令重新生成。已默认勾选 30 天以上没动过的项目。") { removed in
+                    model.projects.removeAll { removed.contains($0.path) }
                 }
             }
         }

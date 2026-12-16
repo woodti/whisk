@@ -12,7 +12,7 @@ struct ContentView: View {
                     Label(pane.title, systemImage: pane.symbol).tag(pane)
                 }
             }
-            .navigationSplitViewColumnWidth(min: 180, ideal: 200)
+            .navigationSplitViewColumnWidth(min: 200, ideal: 200, max: 280)
             .safeAreaBar(edge: .bottom) {
                 DiskUsageBar(volume: model.volume)
                     .padding(12)
@@ -114,12 +114,9 @@ struct CleanResultBanner: View {
                 Button("撤销") { model.undo(record) }
                     .disabled(model.cleaning)
             }
-            Button {
-                model.lastRecord = nil
-            } label: {
-                Image(systemName: "xmark")
-            }
-            .buttonStyle(.borderless)
+            Button("关闭", systemImage: "xmark") { model.lastRecord = nil }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
         }
         .noticeBox()
     }
@@ -165,17 +162,49 @@ struct ItemContextMenu: View {
     }
 }
 
+/// 条目旁边的状态标签。属于内容，不用玻璃；底色用系统的填充层级，深色和高对比度模式下自动适配
+struct StatusTag: View {
+    var text: String
+    var color: Color
+
+    init(_ text: String, color: Color) {
+        self.text = text
+        self.color = color
+    }
+
+    var body: some View {
+        Text(text)
+            .font(.caption2.weight(.medium))
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .foregroundStyle(color)
+            .background(color.quinary, in: .capsule)
+    }
+}
+
+/// 列表下方的操作栏：浮在内容上面，按钮用系统玻璃样式
+struct ActionBar<Leading: View, Action: View>: View {
+    @ViewBuilder var leading: Leading
+    @ViewBuilder var action: Action
+
+    var body: some View {
+        HStack(spacing: 12) {
+            leading
+                .buttonStyle(.glass)
+            Spacer()
+            action
+                .buttonStyle(.glassProminent)
+        }
+        .controlSize(.large)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+    }
+}
+
 struct RiskBadge: View {
     var risk: RiskLevel
     var body: some View {
-        if risk == .caution {
-            Text("需确认")
-                .font(.caption2.weight(.medium))
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(.orange.opacity(0.15), in: .capsule)
-                .foregroundStyle(.orange)
-        }
+        if risk == .caution { StatusTag("需确认", color: .orange) }
     }
 }
 
@@ -187,12 +216,7 @@ struct AIBadge: View {
         case .keep: ("AI：保留", .red)
         case .review: ("AI：请确认", .orange)
         }
-        Text(text)
-            .font(.caption2.weight(.medium))
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(color.opacity(0.15), in: .capsule)
-            .foregroundStyle(color)
+        StatusTag(text, color: color)
             .help(recommendation.reason)
     }
 }

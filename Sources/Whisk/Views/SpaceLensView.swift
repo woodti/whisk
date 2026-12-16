@@ -7,9 +7,7 @@ struct SpaceLensView: View {
     @State private var confirmTrash: DiskNode?
 
     var body: some View {
-        VStack(spacing: 0) {
-            breadcrumbs
-            Divider()
+        Group {
             if model.lensLoading {
                 ProgressView("正在统计 \(model.short(model.lensPath))…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -17,8 +15,9 @@ struct SpaceLensView: View {
                 list
             }
         }
+        .safeAreaBar(edge: .top) { breadcrumbs }
         .toolbar {
-            ToolbarItemGroup {
+            ToolbarItem {
                 Button {
                     let parent = (model.lensPath as NSString).deletingLastPathComponent
                     model.openLens(parent.isEmpty ? "/" : parent)
@@ -27,6 +26,9 @@ struct SpaceLensView: View {
                 }
                 .keyboardShortcut(.upArrow, modifiers: .command)
                 .disabled(model.lensPath == "/")
+            }
+            ToolbarSpacer(.fixed)
+            ToolbarItemGroup {
                 Button { chooseFolder() } label: { Label("选择文件夹", systemImage: "folder") }
                 Button { model.reloadLens() } label: { Label("刷新", systemImage: "arrow.clockwise") }
             }

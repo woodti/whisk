@@ -273,11 +273,11 @@ struct SmartScanView: View {
     var bottomBar: some View {
         let items = model.selectedItems
         let total = items.reduce(0) { $0 + $1.size }
-        return HStack {
+        return ActionBar {
             Text("已选 \(items.count) 项，共 \(ByteFormat.string(total))")
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
-            Spacer()
+        } action: {
             Button {
                 confirming = true
             } label: {
@@ -287,13 +287,9 @@ struct SmartScanView: View {
                     Text("清理").frame(minWidth: 72)
                 }
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
             .keyboardShortcut(.delete, modifiers: .command)
             .disabled(items.isEmpty || model.cleaning)
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
     }
 
     /// Bundle ID 换成应用名，最多列 4 个
@@ -374,13 +370,10 @@ struct ItemRow: View {
             Text(ByteFormat.string(item.size))
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
-            Button {
-                model.explain(item)
-            } label: {
-                Image(systemName: "questionmark.circle")
-            }
-            .buttonStyle(.borderless)
-            .help("问 AI：这是什么、能删吗？")
+            Button("问 AI：这是什么？", systemImage: "questionmark.circle") { model.explain(item) }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .help("问 AI：这是什么、能删吗？")
         }
         .contextMenu { ItemContextMenu(item: item) }
     }
@@ -409,13 +402,10 @@ struct AIPromoCard: View {
                 settingsTab = "ai"
                 openSettings()
             }
-            Button {
-                hidden = true
-            } label: {
-                Image(systemName: "xmark")
-            }
-            .buttonStyle(.borderless)
-            .help("不再提示（以后可以在设置里开启）")
+            Button("关闭", systemImage: "xmark") { hidden = true }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .help("不再提示（以后可以在设置里开启）")
         }
         .noticeBox()
     }

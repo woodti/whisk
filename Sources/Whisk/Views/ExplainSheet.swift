@@ -14,64 +14,71 @@ struct ExplainSheet: View {
     @State private var attempt = 0
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 10) {
-                FileIcon(path: request.path, isDirectory: request.isDirectory, size: 32)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text((request.path as NSString).lastPathComponent).font(.headline)
-                    Text(model.short(request.path))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .textSelection(.enabled)
-                }
-                Spacer()
-                if let size = request.size {
-                    Text(ByteFormat.string(size)).monospacedDigit().foregroundStyle(.secondary)
-                }
-            }
-            Divider()
-            ScrollView {
-                VStack(alignment: .leading) {
-                    if needsKey {
-                        AIKeyPrompt(message: error) { if needsKey { attempt += 1 } }
-                    } else if let error {
-                        Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
-                    } else if text.isEmpty {
-                        HStack {
-                            ProgressView().controlSize(.small)
-                            Text("AI 正在分析…").foregroundStyle(.secondary)
-                        }
-                    } else {
-                        AnswerText(text: text)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .frame(minHeight: 200)
-            HStack {
-                Text("只发送路径、大小和文件夹内的文件名，不发送文件内容。\(model.ai.map { "模型：\($0.displayName)" } ?? "")")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button("在访达中显示") { model.reveal(request.path) }
+        ScrollView {
+            VStack(alignment: .leading) {
                 if needsKey {
-                    Button("取消") { dismiss() }
-                        .keyboardShortcut(.cancelAction)
+                    AIKeyPrompt(message: error) { if needsKey { attempt += 1 } }
+                } else if let error {
+                    Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                } else if text.isEmpty {
+                    HStack {
+                        ProgressView().controlSize(.small)
+                        Text("AI 正在分析…").foregroundStyle(.secondary)
+                    }
                 } else {
-                    Button("完成") { dismiss() }
-                        .keyboardShortcut(.defaultAction)
+                    AnswerText(text: text)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 8)
         }
-        .padding(20)
+        .safeAreaBar(edge: .top) { header }
+        .safeAreaBar(edge: .bottom) { footer }
         .frame(width: 560, height: 420)
         .task(id: attempt) { await run() }
         // 在设置里选了别的 AI 来源后，这里自动接着回答
         .onChange(of: model.ai?.displayName) { _, name in
             if needsKey, name != nil { attempt += 1 }
         }
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            FileIcon(path: request.path, isDirectory: request.isDirectory, size: 32)
+            VStack(alignment: .leading, spacing: 2) {
+                Text((request.path as NSString).lastPathComponent).font(.headline)
+                Text(model.short(request.path))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
+            }
+            Spacer()
+            if let size = request.size {
+                Text(ByteFormat.string(size)).monospacedDigit().foregroundStyle(.secondary)
+            }
+        }
+        .padding(20)
+    }
+
+    private var footer: some View {
+        HStack {
+            Text("只发送路径、大小和文件夹内的文件名，不发送文件内容。\(model.ai.map { "模型：\($0.displayName)" } ?? "")")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Spacer()
+            Button("在访达中显示") { model.reveal(request.path) }
+            if needsKey {
+                Button("取消") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+            } else {
+                Button("完成") { dismiss() }
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
     }
 
     func run() async {

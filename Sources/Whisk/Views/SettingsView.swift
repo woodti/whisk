@@ -21,10 +21,10 @@ struct SettingsView: View {
             Tab("AI", systemImage: "wand.and.sparkles", value: "ai") { AISettings() }
             Tab("权限", systemImage: "lock.shield", value: "permissions") { PermissionSettings() }
         }
-        .overlay(alignment: .bottomTrailing) {
+        .safeAreaBar(edge: .bottom, alignment: .trailing) {
             HelpButton(slug: helpSlug).padding(16)
         }
-        .frame(width: 560, height: 520)
+        .frame(width: 560, height: 570)
     }
 }
 
