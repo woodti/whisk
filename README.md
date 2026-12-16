@@ -63,12 +63,9 @@
 
 卸载应用时一并找出它在资源库里的数据、缓存、沙盒容器和偏好设置；「残留文件」找出早已删掉的应用留下的东西。
 
-<table>
-  <tr>
-    <td width="50%"><img src="docs/images/04-uninstall.png" alt="应用卸载"></td>
-    <td width="50%"><img src="docs/images/06-leftovers.png" alt="残留文件"></td>
-  </tr>
-</table>
+<p align="center"><img src="docs/images/uninstall.gif" width="820" alt="卸载应用和它的相关文件"></p>
+
+<p align="center"><img src="docs/images/06-leftovers.png" width="820" alt="残留文件"></p>
 
 ### 大文件、项目瘦身、空间透镜
 
@@ -89,7 +86,7 @@
 
 配好 AI 后，扫描结果每一项下面会多一句说明。单独某一项点右边的 <kbd>?</kbd>，能问它是什么、删了会怎样。
 
-<p align="center"><img src="docs/images/02-ai-review.png" width="820" alt="AI 说明每一项"></p>
+<p align="center"><img src="docs/images/ai-review.gif" width="820" alt="AI 说明每一项"></p>
 
 <p align="center"><img src="docs/images/explain.gif" width="820" alt="问 AI 这是什么"></p>
 
