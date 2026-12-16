@@ -93,6 +93,8 @@ final class AppModel {
     // 卸载
     var apps: [InstalledApp] = []
     var appsState = LoadState.idle
+    /// 读取应用列表时正在运行的应用
+    private(set) var openAppIDs: Set<String> = []
     var selectedAppID: String?
     var leftovers: [String: [CleanItem]] = [:]
     var leftoverSelection: Set<String> = []
@@ -370,6 +372,7 @@ final class AppModel {
     func loadApps(force: Bool = false) {
         guard appsState == .idle || force else { return }
         appsState = .loading
+        openAppIDs = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
         Task {
             let apps = await offMain { await AppInventory().listWithSizes() }
             self.apps = apps

@@ -8,6 +8,8 @@ public struct InstalledApp: Codable, Sendable, Identifiable, Hashable {
     public var version: String?
     public var size: Int64
     public var lastUsed: Date?
+    /// true 表示聚焦没有记录，时间是按主程序文件最近一次被读取估算的
+    public var lastUsedIsEstimate: Bool? = nil
     /// App Store 安装的应用（带收据）
     public var fromAppStore: Bool
 
@@ -60,11 +62,23 @@ public struct AppInventory: Sendable {
            let date = MDItemCopyAttribute(item, kMDItemLastUsedDate) as? Date {
             lastUsed = date
         }
+        // 聚焦索引停用、重建或只读时查不到记录，不能当成「没用过」
+        let estimate = lastUsed == nil
+            ? (plist["CFBundleExecutable"] as? String).flatMap { estimatedLastOpened(executable: path + "/Contents/MacOS/" + $0) }
+            : nil
         return InstalledApp(
             path: path, name: name, bundleID: bundleID,
             version: plist["CFBundleShortVersionString"] as? String,
-            size: 0, lastUsed: lastUsed,
+            size: 0, lastUsed: lastUsed ?? estimate, lastUsedIsEstimate: estimate != nil ? true : nil,
             fromAppStore: FileManager.default.fileExists(atPath: path + "/Contents/_MASReceipt/receipt"))
+    }
+
+    /// 主程序文件最近一次被读取的时间。系统安全检查也会读它，所以只可能偏近，不会偏远。
+    /// 装好后没再被读过就返回 nil。
+    static func estimatedLastOpened(executable: String) -> Date? {
+        var st = stat()
+        guard stat(executable, &st) == 0, st.st_atimespec.tv_sec > st.st_mtimespec.tv_sec + 60 else { return nil }
+        return Date(timeIntervalSince1970: TimeInterval(st.st_atimespec.tv_sec))
     }
 
     public func listWithSizes() async -> [InstalledApp] {

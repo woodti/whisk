@@ -38,6 +38,12 @@ struct UninstallerView: View {
         return sortBySize ? list.sorted { $0.size > $1.size } : list
     }
 
+    func usageText(_ app: InstalledApp) -> String {
+        if model.openAppIDs.contains(app.bundleID) { return "正在运行" }
+        guard let date = app.lastUsed else { return "查不到使用时间" }
+        return app.lastUsedIsEstimate == true ? "最近打开：约 \(date.formatted(.relative(presentation: .numeric)))" : "上次使用：\(date.relativeText)"
+    }
+
     var appsView: some View {
         @Bindable var model = model
         return HSplitView {
@@ -61,7 +67,7 @@ struct UninstallerView: View {
                             FileIcon(path: app.path, isDirectory: true, size: 28)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(app.name).lineLimit(1)
-                                Text(app.lastUsed.map { "上次使用：\($0.relativeText)" } ?? "没有使用记录")
+                                Text(usageText(app))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }

@@ -3,6 +3,21 @@ import Testing
 @testable import WhiskCore
 
 @Suite struct AppTests {
+    @Test func lastOpenedFallsBackToExecutableAccessTime() throws {
+        let home = try FakeHome()
+        let exe = try home.file("Applications/Demo.app/Contents/MacOS/Demo")
+        func stamp(accessed: Int, modified: Int) {
+            var times = [timeval(tv_sec: accessed, tv_usec: 0), timeval(tv_sec: modified, tv_usec: 0)]
+            utimes(exe, &times)
+        }
+        stamp(accessed: 1_790_000_000, modified: 1_780_000_000)
+        #expect(AppInventory.estimatedLastOpened(executable: exe) == Date(timeIntervalSince1970: 1_790_000_000))
+        // 装好后没再打开过
+        stamp(accessed: 1_780_000_000, modified: 1_780_000_000)
+        #expect(AppInventory.estimatedLastOpened(executable: exe) == nil)
+        #expect(AppInventory.estimatedLastOpened(executable: exe + "-missing") == nil)
+    }
+
     @Test func leftoverMatching() {
         let id = "com.example.Notes", name = "Notes Pro"
         #expect(LeftoverFinder.matches("com.example.Notes", bundleID: id, appName: name))
