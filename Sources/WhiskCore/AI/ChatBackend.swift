@@ -70,7 +70,7 @@ extension ChatClient: ChatBackend {
         return !(host == "localhost" || host == "127.0.0.1" || host == "::1" || host.hasSuffix(".local"))
     }
 
-    public var preferredBatchSize: Int { isRemote ? 60 : 20 }
+    public var preferredBatchSize: Int { isRemote ? 30 : 10 }
 }
 
 /// 苹果 Foundation Models。只在 Apple 智能可用的设备上启用。
@@ -79,7 +79,7 @@ public struct AppleChatClient: ChatBackend {
 
     public var displayName: String { "Apple 智能（本机）" }
     public var isRemote: Bool { false }
-    public var preferredBatchSize: Int { 15 }
+    public var preferredBatchSize: Int { 10 }
 
     /// 不可用时给出原因，用于设置页提示
     public static var availability: (available: Bool, reason: String?) {

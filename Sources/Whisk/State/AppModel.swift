@@ -85,6 +85,9 @@ final class AppModel {
     }
     private var recommendations: [String: AIRecommendation] = [:]
     var adviceLoading = false
+    private(set) var adviceProgress: AIReviewProgress?
+    private var adviceTask: Task<Void, Never>?
+    private var adviceRun = 0
     var adviceError: String?
     /// 应用 AI 补丁前的勾选，用于撤销
     var selectionBeforeAdvice: Set<String>?
@@ -203,9 +206,7 @@ final class AppModel {
     func startScan() {
         guard !scanning else { return }
         scanning = true
-        advice = nil
-        adviceError = nil
-        selectionBeforeAdvice = nil
+        discardAdvice()
         lastRecord = nil
         scanProgress = ScanProgress(message: "正在准备…", fraction: 0)
         refreshSystemState()
@@ -246,23 +247,60 @@ final class AppModel {
         guard let ai, let items = report?.items, !items.isEmpty, !adviceLoading else { return }
         adviceLoading = true
         adviceError = nil
+        adviceProgress = nil
         // 重新解读前先恢复原勾选，避免补丁叠加
         if let before = selectionBeforeAdvice { selection = before; selectionBeforeAdvice = nil }
-        Task {
+        adviceRun += 1
+        let run = adviceRun
+        adviceTask = Task {
             var cache = await offMain { AINoteCache.load() }
+            let result: Result<AIAdvice, Error>
             do {
-                let advice = try await CleanAdvisor(client: ai).review(items: items, cache: &cache)
-                let updated = cache
-                await offMain { try? updated.save() }
+                result = .success(try await CleanAdvisor(client: ai).review(items: items, cache: &cache) { progress in
+                    await self.showAdviceProgress(progress, run: run)
+                })
+            } catch {
+                result = .failure(error)
+            }
+            let updated = cache
+            await offMain { try? updated.save() }
+            // 期间又重新扫描了，这次的结果作废（已经读过的在缓存里，不会重复问）
+            guard run == self.adviceRun else { return }
+            self.adviceLoading = false
+            switch result {
+            case .success(let advice):
                 self.advice = advice
                 let patch = CleanAdvisor.patch(from: advice, items: items)
                 self.selectionBeforeAdvice = self.selection
                 withAnimation { self.selection = patch.apply(to: self.selection) }
-            } catch {
-                self.adviceError = error.localizedDescription
+            case .failure(let error):
+                self.advice = nil
+                if !(error is CancellationError) { self.adviceError = error.localizedDescription }
             }
-            self.adviceLoading = false
         }
+    }
+
+    /// 读完一批就先显示一批
+    private func showAdviceProgress(_ progress: AIReviewProgress, run: Int) {
+        guard run == adviceRun else { return }
+        adviceProgress = progress
+        advice = AIAdvice(summary: "", recommendations: progress.recommendations)
+    }
+
+    /// 停止解读，保留已经读完的部分
+    func stopAdvice() {
+        adviceTask?.cancel()
+    }
+
+    /// 重新扫描时丢掉正在进行的解读
+    private func discardAdvice() {
+        adviceTask?.cancel()
+        adviceRun += 1
+        adviceLoading = false
+        adviceProgress = nil
+        advice = nil
+        adviceError = nil
+        selectionBeforeAdvice = nil
     }
 
     func revertAdvice() {

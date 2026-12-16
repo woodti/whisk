@@ -16,6 +16,7 @@ public enum AIError: LocalizedError, Sendable {
     case badURL
     case http(Int, String)
     case badResponse(String)
+    case timedOut
 
     /// 密钥被接口拒绝，重新输入密钥就能解决
     public var isUnauthorized: Bool {
@@ -29,6 +30,7 @@ public enum AIError: LocalizedError, Sendable {
         case .http(401, _): "密钥不对或已经失效，请重新输入。"
         case .http(402, _): "账户余额不足，充值后再试。"
         case .http(let code, let body): "AI 接口返回 \(code)：\(body.prefix(200))"
+        case .timedOut: "AI 太久没有回应，可能服务繁忙或模型较慢。"
         case .badResponse(let s): "无法解析 AI 返回：\(s.prefix(200))"
         }
     }

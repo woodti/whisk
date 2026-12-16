@@ -156,11 +156,12 @@ struct SmartScanView: View {
             HStack(spacing: 10) {
                 ProgressView().controlSize(.small)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("AI 正在解读扫描结果…").font(.callout.weight(.medium))
-                    Text("由 \(model.ai?.displayName ?? "")解读，读完会在每一项下面写明是什么、能不能删。")
+                    Text(adviceTitle).font(.callout.weight(.medium)).monospacedDigit()
+                    Text("由 \(model.ai?.displayName ?? "")解读，读完会在每一项下面写明是什么、能不能删。不用等它，可以先清理。")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
+                Button("停止") { model.stopAdvice() }
             }
             .noticeBox()
         } else if let error = model.adviceError {
@@ -184,17 +185,30 @@ struct SmartScanView: View {
                     Text(advice.summary)
                         .font(.callout)
                         .fixedSize(horizontal: false, vertical: true)
+                    if let left = advice.unfinished {
+                        Text("还有 \(left) 项没有解读。\(advice.problem ?? "")")
+                            .font(.callout)
+                            .foregroundStyle(.orange)
+                    }
                     Text(adviceFootnote)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
+                if advice.unfinished != nil {
+                    Button("继续") { model.requestAdvice() }
+                }
                 if model.selectionBeforeAdvice != nil {
                     Button("恢复原勾选") { model.revertAdvice() }
                 }
             }
             .noticeBox()
         }
+    }
+
+    var adviceTitle: String {
+        guard let p = model.adviceProgress else { return "AI 正在解读扫描结果…" }
+        return "AI 正在解读，已完成 \(p.done) / \(p.total) 项"
     }
 
     var adviceFootnote: String {

@@ -26,6 +26,11 @@ if [ ! -d Resources/AppIcon.icon ]; then
   swift -module-cache-path "$CLANG_MODULE_CACHE_PATH" scripts/make-icon.swift Resources/AppIcon.icon
 fi
 
+# 公开发布前用正式编译再跑一遍测试：有些问题只在优化后出现，调试版测不出来
+if [ "${NOTARIZE:-0}" = 1 ]; then
+  swift test --disable-sandbox -c release -Xswiftc -enable-testing --scratch-path .build/release-tests
+fi
+
 swift build --disable-sandbox -c release --arch arm64
 BIN_DIR="$(swift build --disable-sandbox -c release --arch arm64 --show-bin-path)"
 BIN="$BIN_DIR/Whisk"

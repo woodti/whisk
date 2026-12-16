@@ -28,6 +28,34 @@ final class FakeBackend: ChatBackend, @unchecked Sendable {
     }
 }
 
+/// 会出错或卡住的云端模型：每次回复前先执行 before
+final class FlakyBackend: ChatBackend, @unchecked Sendable {
+    let inner: FakeBackend
+    let before: @Sendable (String) async throws -> Void
+    var calls: Int { inner.lock.withLock { attempts } }
+    private var attempts = 0
+    var displayName: String { "假云端" }
+    var isRemote: Bool { true }
+    var preferredBatchSize: Int { 2 }
+    init(home: URL, before: @escaping @Sendable (String) async throws -> Void) {
+        inner = FakeBackend(home: home)
+        self.before = before
+    }
+
+    func complete(_ messages: [ChatMessage], json: Bool) async throws -> String {
+        inner.lock.withLock { attempts += 1 }
+        try await before(messages.last!.content)
+        return try await inner.complete(messages, json: json)
+    }
+
+    func stream(_ messages: [ChatMessage]) -> AsyncThrowingStream<String, Error> { inner.stream(messages) }
+}
+
+actor ProgressLog {
+    var values: [Int] = []
+    func add(_ v: Int) { values.append(v) }
+}
+
 @Suite struct AIBackendTests {
     let home = URL(fileURLWithPath: "/Users/demo")
 
@@ -69,7 +97,7 @@ final class FakeBackend: ChatBackend, @unchecked Sendable {
         #expect(local?.config.baseURL == AIProvider.defaultLocalBaseURL)
         #expect(local?.config.apiKey == "")
         #expect(local?.isRemote == false)
-        #expect(local?.preferredBatchSize == 20)
+        #expect(local?.preferredBatchSize == 10)
         // Apple：不可用就是 nil，不会悄悄换成云端
         s.aiProvider = .apple
         #expect(AIProvider.resolve(settings: s, env: env, appleAvailable: false) == nil)
@@ -155,6 +183,61 @@ final class FakeBackend: ChatBackend, @unchecked Sendable {
         var cache = AINoteCache()
         let advice = try await advisor.review(items: [item("a", size: 1)], cache: &cache)
         #expect(advice.summary == "AI 总结")
+    }
+
+    private func items(_ n: Int) -> [CleanItem] { (0..<n).map { item("i\($0)", size: Int64(1000 - $0)) } }
+
+    @Test func oneBadBatchDoesNotLoseTheRest() async throws {
+        let backend = FlakyBackend(home: home) { prompt in
+            if prompt.contains("/i0\t") { throw AIError.http(500, "busy") }
+        }
+        var cache = AINoteCache()
+        let seen = ProgressLog()
+        let advice = try await CleanAdvisor(client: backend, home: home).review(items: items(8), cache: &cache) { await seen.add($0.done) }
+        #expect(advice.recommendations.count == 6)
+        #expect(advice.unfinished == 2)
+        #expect(advice.problem?.contains("500") == true)
+        #expect(await seen.values == [2, 4, 6])
+        #expect(cache.entries.count == 6) // 再问时只问剩下的 2 项
+    }
+
+    @Test func wrongKeyStopsEarly() async throws {
+        let backend = FlakyBackend(home: home) { _ in throw AIError.http(401, "") }
+        var cache = AINoteCache()
+        let all = items(40)
+        await #expect(throws: AIError.self) {
+            _ = try await CleanAdvisor(client: backend, home: home).review(items: all, cache: &cache)
+        }
+        #expect(backend.calls <= 4)
+    }
+
+    @Test func stuckServerTimesOut() async throws {
+        let backend = FlakyBackend(home: home) { _ in try await Task.sleep(for: .seconds(60)) }
+        var cache = AINoteCache()
+        let all = items(20)
+        let start = ContinuousClock.now
+        await #expect(throws: AIError.self) {
+            _ = try await CleanAdvisor(client: backend, home: home, deadline: .milliseconds(50)).review(items: all, cache: &cache)
+        }
+        #expect(ContinuousClock.now - start < .seconds(10))
+    }
+
+    @Test func stoppingKeepsFinishedPart() async throws {
+        let backend = FlakyBackend(home: home) { prompt in
+            if !prompt.contains("/i0\t") { try await Task.sleep(for: .seconds(60)) }
+        }
+        let all = items(8), home = home
+        let seen = ProgressLog()
+        let task = Task {
+            var cache = AINoteCache()
+            return try await CleanAdvisor(client: backend, home: home).review(items: all, cache: &cache) { await seen.add($0.done) }
+        }
+        while await seen.values.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        task.cancel()
+        let advice = try await task.value
+        #expect(advice.recommendations.count == 2)
+        #expect(advice.unfinished == 6)
+        #expect(advice.problem == nil)
     }
 
     @Test func cacheRoundTripAndPrune() throws {
