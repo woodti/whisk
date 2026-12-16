@@ -57,6 +57,13 @@ func pad(_ s: String, _ n: Int) -> String {
 func printJSON<T: Encodable>(_ v: T) {
     print(String(decoding: try! JSONStore.encoder.encode(v), as: UTF8.self))
 }
+/// 命令行工具在 Whisk.app/Contents/Helpers 里，版本号跟着应用走
+var appVersion: String {
+    let contents = Bundle.main.executableURL?.resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent()
+    let info = contents.flatMap { NSDictionary(contentsOf: $0.appendingPathComponent("Info.plist")) }
+    return info?["CFBundleShortVersionString"] as? String ?? "dev"
+}
+
 func fail(_ msg: String) -> Never {
     FileHandle.standardError.write(Data("错误：\(msg)\n".utf8))
     exit(1)
@@ -252,7 +259,7 @@ case "help", "-h", "--help":
     print(usage)
 
 case "--version", "version":
-    print("whisk 0.1.0")
+    print("whisk \(appVersion)")
 
 default:
     print(usage)
