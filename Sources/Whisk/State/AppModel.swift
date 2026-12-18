@@ -119,9 +119,10 @@ final class AppModel {
     var lensPath: String = UserHome.url.path
     var lensNodes: [DiskNode] = []
     var lensLoading = false
-    /// 最近看过的文件夹，最多留 `lensCacheLimit` 个
-    private var lensCache: [(path: String, nodes: [DiskNode])] = []
-    private static let lensCacheLimit = 16
+    /// 最近看过的文件夹。删了东西就地扣减，不重新统计
+    private var lensCache = SpaceLensCache(limit: 16)
+    /// 勾选要删的条目，跨文件夹保留，按勾选顺序
+    var lensMarked: [DiskNode] = []
     private var lensTask: Task<Void, Never>?
 
     // 清理
@@ -352,7 +353,7 @@ final class AppModel {
         await reloadHistory()
         lastRecord = record
         refreshSystemState()
-        lensCache.removeAll()
+        applyToLens(record)
         return record
     }
 
@@ -385,7 +386,9 @@ final class AppModel {
             if lastRecord?.id == record.id { lastRecord = nil }
             cleaning = false
             refreshSystemState()
+            // 放回来的东西可能在任何文件夹里，这时才需要重新统计
             lensCache.removeAll()
+            if !lensNodes.isEmpty { openLens(lensPath) }
         }
     }
 
@@ -498,8 +501,8 @@ final class AppModel {
         // 离开还没统计完的文件夹，就别再占着磁盘
         lensTask?.cancel()
         lensPath = path
-        if let cached = lensCache.first(where: { $0.path == path }) {
-            lensNodes = cached.nodes
+        if let cached = lensCache.nodes(at: path) {
+            lensNodes = cached
             lensLoading = false
             return
         }
@@ -508,16 +511,78 @@ final class AppModel {
         lensTask = Task {
             let nodes = await offMain { await SpaceLens.children(of: path) }
             guard !Task.isCancelled else { return }
-            self.lensCache.append((path, nodes))
-            if self.lensCache.count > Self.lensCacheLimit { self.lensCache.removeFirst() }
+            self.lensCache.store(nodes, at: path)
             self.lensNodes = nodes
             self.lensLoading = false
         }
     }
 
     func reloadLens() {
-        lensCache.removeAll { $0.path == lensPath }
+        lensCache.forget(lensPath)
         openLens(lensPath)
+    }
+
+    /// 已勾选，或者它所在的文件夹已勾选
+    func isLensMarked(_ path: String) -> Bool {
+        lensMarked.contains { PathTools.isSameOrInside(path, $0.path) }
+    }
+
+    /// 它所在的文件夹已勾选：这一项会跟着一起删，勾选框显示为不可改
+    func isLensCoveredByParent(_ path: String) -> Bool {
+        lensMarked.contains { $0.path != path && PathTools.isSameOrInside(path, $0.path) }
+    }
+
+    func setLensMarked(_ nodes: [DiskNode], _ on: Bool) {
+        if on {
+            for node in nodes where !isLensMarked(node.path) && lensProtection(node.path) == nil {
+                // 勾了文件夹，里面单独勾过的就不用再列
+                lensMarked.removeAll { PathTools.isSameOrInside($0.path, node.path) }
+                lensMarked.append(node)
+            }
+        } else {
+            let paths = Set(nodes.map(\.path))
+            lensMarked.removeAll { paths.contains($0.path) }
+        }
+    }
+
+    /// 不能整个删掉的位置（比如 ~/Library/Caches 本身）返回原因；勾选前就拦住，免得删的时候才失败
+    func lensProtection(_ path: String) -> String? {
+        do {
+            try SafetyPolicy(home: home, excludedPaths: settings.excludedPaths).check(path, mustExist: false)
+            return nil
+        } catch {
+            return error == .userExcluded ? "在白名单里" : "这个位置受保护，不能整个删掉，可以点进去删里面的东西"
+        }
+    }
+
+    var lensMarkedSize: Int64 { lensMarked.reduce(0) { $0 + $1.size } }
+
+    /// 移到废纸篓；同时选了文件夹和它里面的东西时只删外层
+    func trashLens(_ nodes: [DiskNode]) async {
+        let keep = Set(PathTools.outermost(nodes.map(\.path)))
+        let items = nodes.filter { keep.contains($0.path) }.map {
+            CleanItem(path: $0.path, size: $0.size, category: .largeFile, risk: .caution,
+                      source: "space-lens", isDirectory: $0.isDirectory)
+        }
+        await clean(items, origin: "space-lens", mode: .trash)
+    }
+
+    /// 删掉的东西从各级统计里扣掉；没删成的保留勾选，方便再试
+    private func applyToLens(_ record: CleanRecord) {
+        var removed: [String: Int64] = [:]
+        var added: [String: Int64] = [:]
+        for entry in record.entries {
+            removed[entry.originalPath] = entry.size
+            if let trashed = entry.trashedPath { added[trashed] = entry.size }
+        }
+        guard !removed.isEmpty else { return }
+        lensCache.apply(removed: removed, added: added)
+        if !lensNodes.isEmpty, SpaceLensCache.listsDirectly(lensPath, added) {
+            reloadLens()
+        } else {
+            lensNodes = SpaceLensCache.adjust(lensNodes, removed: removed, added: added)
+        }
+        lensMarked.removeAll { node in removed.keys.contains { PathTools.isSameOrInside(node.path, $0) } }
     }
 
     // MARK: 定时清理
