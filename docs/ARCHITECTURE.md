@@ -46,6 +46,12 @@ Sources/
 - 开启后台运行后，应用通过 `SMAppService.agent` 注册包内的 `Contents/Library/LaunchAgents/app.whisk.mac.schedule.plist`，由 launchd 每 30 分钟执行 `whisk schedule run`。此时应用内的检查会让给后台。
 - 智能扫描任务只清理 `safe` 且非废纸篓的条目；文件夹任务的每个匹配项都过 `SafetyPolicy`，递归模式只删文件不删文件夹。
 
+## 废纸篓提醒
+
+- `TrashReminderController` 在应用运行时每分钟看一次 `~/.Trash` 的修改时间，变了才重新统计。没有完全磁盘访问权限时读不到，不提醒。
+- 要不要提醒由 `TrashReminder.shouldRemind` 决定：达到阈值就提醒；点过「暂不清理」后，要又多出一个阈值或过 7 天。
+- 提醒是不抢焦点的 `NSPanel`。清空只删弹窗里显示过的条目，之后放进废纸篓的保留；同样经过 `SafetyPolicy` 和 `Cleaner.clean`，记进清理记录，不能撤销。
+
 ## 演示目录
 
 - `UserHome.url` 是全应用唯一的「个人目录」入口，平时等于当前用户目录。设置环境变量 `WHISK_HOME` 后换成指定目录：扫描、卸载（只列出该目录下的 `Applications`）、设置和历史都在里面，清理移到该目录自己的 `.Trash`，不碰真实数据。

@@ -55,7 +55,13 @@ enum LoadState: Equatable {
 final class AppModel {
     var pane: Pane = .smartScan
     var settings = AppSettings.load() {
-        didSet { if settings != oldValue { try? settings.save(); refreshAI() } }
+        didSet {
+            guard settings != oldValue else { return }
+            try? settings.save()
+            refreshAI()
+            if settings.trashReminderEnabled != oldValue.trashReminderEnabled
+                || settings.trashReminderThresholdMB != oldValue.trashReminderThresholdMB { trashReminder.settingsChanged() }
+        }
     }
     /// 启动后在后台查询，查到之前为 nil
     var volume: VolumeInfo?
@@ -135,6 +141,7 @@ final class AppModel {
     var lastRecord: CleanRecord?
 
     let home = UserHome.url
+    let trashReminder = TrashReminderController()
 
     // 定时清理
     var schedules: [ScheduledTask] = ScheduleStore().load()
@@ -147,6 +154,7 @@ final class AppModel {
     init() {
         refreshAI()
         refreshSystemState()
+        trashReminder.start(model: self)
         // 应用打开时每分钟检查一次到期任务（后台登录项开启时交给它）
         scheduleTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in
             Task { @MainActor in self.runDueSchedules() }
@@ -354,6 +362,15 @@ final class AppModel {
         lastRecord = record
         refreshSystemState()
         applyToLens(record)
+        return record
+    }
+
+    /// 从提醒小窗清空废纸篓。扫描结果里对应的条目一起去掉
+    func emptyTrash(_ items: [CleanItem]) async -> CleanRecord {
+        let record = await clean(items, origin: "trash", mode: .permanent)
+        let removed = Set(record.entries.map(\.originalPath))
+        report?.items.removeAll { removed.contains($0.path) }
+        selection.subtract(removed)
         return record
     }
 

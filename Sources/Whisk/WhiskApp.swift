@@ -4,6 +4,7 @@ import SwiftUI
 
 @main
 struct WhiskApp: App {
+    @NSApplicationDelegateAdaptor private var appDelegate: AppDelegate
     @State private var model = AppModel()
     var body: some Scene {
         Window("轻扫清理", id: "main") {
@@ -34,6 +35,14 @@ struct WhiskApp: App {
             Label("轻扫清理", systemImage: "sparkles")
         }
         .menuBarExtraStyle(.window)
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// 菜单栏图标还在时，关掉主窗口不退出：定时清理和废纸篓提醒要继续工作。
+    /// 关掉了菜单栏图标，就和以前一样关窗即退出。
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        !AppSettings.load().showMenuBarExtra
     }
 }
 

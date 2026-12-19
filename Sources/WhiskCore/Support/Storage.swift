@@ -24,6 +24,9 @@ public enum AppPaths {
     public static func aiNotesFile(home: URL = UserHome.url) -> URL {
         supportDirectory(home: home).appendingPathComponent("ai-notes.json")
     }
+    public static func trashReminderFile(home: URL = UserHome.url) -> URL {
+        supportDirectory(home: home).appendingPathComponent("trash-reminder.json")
+    }
     public static func userRulesFile(home: URL = UserHome.url) -> URL {
         supportDirectory(home: home).appendingPathComponent("rules.json")
     }
@@ -119,6 +122,9 @@ public struct AppSettings: Codable, Sendable, Equatable {
     /// 扫描完成后自动让 AI 解读每一项
     public var aiAutoReview: Bool = true
     public var showMenuBarExtra: Bool = true
+    /// 废纸篓超过设定大小时提醒清空
+    public var trashReminderEnabled: Bool = true
+    public var trashReminderThresholdMB: Int = 1000
     public var metadata: [String: JSONValue] = [:]
 
     public init() {}
@@ -138,6 +144,8 @@ public struct AppSettings: Codable, Sendable, Equatable {
         aiLocalModel = try c.decodeIfPresent(String.self, forKey: .aiLocalModel) ?? ""
         aiAutoReview = try c.decodeIfPresent(Bool.self, forKey: .aiAutoReview) ?? true
         showMenuBarExtra = try c.decodeIfPresent(Bool.self, forKey: .showMenuBarExtra) ?? true
+        trashReminderEnabled = try c.decodeIfPresent(Bool.self, forKey: .trashReminderEnabled) ?? d.trashReminderEnabled
+        trashReminderThresholdMB = try c.decodeIfPresent(Int.self, forKey: .trashReminderThresholdMB) ?? d.trashReminderThresholdMB
         metadata = try c.decodeIfPresent([String: JSONValue].self, forKey: .metadata) ?? [:]
     }
 

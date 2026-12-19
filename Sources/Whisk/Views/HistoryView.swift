@@ -89,6 +89,7 @@ struct HistoryView: View {
         case "large-files": "大文件"
         case "projects": "项目瘦身"
         case "space-lens": "空间透镜"
+        case "trash": "清空废纸篓"
         case "cli": "命令行"
         case "schedule": "定时清理"
         default: origin

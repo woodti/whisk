@@ -4,7 +4,8 @@
 
 | 文件 | 内容 |
 | --- | --- |
-| `settings.json` | `AppSettings`：清理方式、白名单、大文件阈值、AI 设置（不含密钥） |
+| `settings.json` | `AppSettings`：清理方式、白名单、大文件阈值、AI 设置（不含密钥）、废纸篓提醒的开关 `trashReminderEnabled`（默认 `true`）和大小 `trashReminderThresholdMB`（默认 `1000`） |
+| `trash-reminder.json` | `TrashReminder`：上次点「暂不清理」的时间和当时废纸篓的大小，清空后重置 |
 | `ai-notes.json` | `AINoteCache`：AI 对每个路径的解读缓存，30 天过期，最多 2000 条 |
 | `history.json` | `HistoryFile { schemaVersion, records: [CleanRecord] }`，最多 200 条 |
 | `schedules.json` | `ScheduleFile { schemaVersion, tasks: [ScheduledTask] }` |
@@ -52,7 +53,7 @@
 }
 ```
 
-`origin` 取值：`smart-scan`、`uninstall`、`leftovers`、`large-files`、`projects`、`space-lens`、`schedule`、`cli`。
+`origin` 取值：`smart-scan`、`uninstall`、`leftovers`、`large-files`、`projects`、`space-lens`、`trash`、`schedule`、`cli`。
 
 ## ScheduledTask
 

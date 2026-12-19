@@ -45,6 +45,21 @@ struct GeneralSettings: View {
                 Text("5 GB").tag(5000)
             }
             Toggle("在菜单栏显示", isOn: $model.settings.showMenuBarExtra)
+            Section {
+                Toggle("废纸篓太满时提醒清空", isOn: $model.settings.trashReminderEnabled)
+                Picker("超过多大时提醒", selection: $model.settings.trashReminderThresholdMB) {
+                    Text("500 MB").tag(500)
+                    Text("1 GB").tag(1000)
+                    Text("2 GB").tag(2000)
+                    Text("5 GB").tag(5000)
+                    Text("10 GB").tag(10000)
+                }
+                .disabled(!model.settings.trashReminderEnabled)
+            } footer: {
+                Text(model.hasFullDiskAccess
+                    ? "轻扫清理在运行时才会提醒。点「暂不清理」后 7 天内不再提醒，除非又多出这么多。"
+                    : "需要先在「权限」里授予完全磁盘访问权限，才能读取废纸篓的大小。")
+            }
             LabeledContent("自定义规则") {
                 Button("在访达中显示 rules.json") {
                     let url = AppPaths.userRulesFile()
