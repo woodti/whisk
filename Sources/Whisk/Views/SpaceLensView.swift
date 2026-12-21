@@ -10,7 +10,7 @@ struct SpaceLensView: View {
 
     var body: some View {
         Group {
-            if model.lensLoading {
+            if model.lensLoading, model.lensNodes.isEmpty {
                 ProgressView("正在统计 \(model.short(model.lensPath))…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -94,6 +94,15 @@ struct SpaceLensView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
         }
+        .safeAreaInset(edge: .trailing) {
+            if model.lensLoading, !model.lensNodes.isEmpty {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text("正在统计…").font(.callout).foregroundStyle(.secondary)
+                }
+                .padding(.trailing, 16)
+            }
+        }
     }
 
     // MARK: 列表
@@ -120,6 +129,7 @@ struct SpaceLensView: View {
         }
         // 空格勾选或取消勾选选中的行，和访达里按空格一样顺手
         .onKeyPress(.space) {
+            guard !model.lensLoading else { return .ignored }
             let chosen = nodes(selection).filter { !model.isLensCoveredByParent($0.path) && model.lensProtection($0.path) == nil }
             guard !chosen.isEmpty else { return .ignored }
             model.setLensMarked(chosen, !chosen.allSatisfy { model.isLensMarked($0.path) })
@@ -140,7 +150,8 @@ struct SpaceLensView: View {
             Button("问 AI：这是什么？") { model.explain(path: node.path, size: node.size, isDirectory: node.isDirectory) }
             Divider()
         }
-        let free = nodes.filter { !model.isLensCoveredByParent($0.path) && model.lensProtection($0.path) == nil }
+        // 大小还没统计完时只能看，不能勾选和删除
+        let free = model.lensLoading ? [] : nodes.filter { !model.isLensCoveredByParent($0.path) && model.lensProtection($0.path) == nil }
         if !free.isEmpty {
             if free.allSatisfy({ model.isLensMarked($0.path) }) {
                 Button("取消勾选") { model.setLensMarked(free, false) }
@@ -148,7 +159,7 @@ struct SpaceLensView: View {
                 Button("勾选") { model.setLensMarked(free, true) }
             }
         }
-        let deletable = nodes.filter { model.lensProtection($0.path) == nil }
+        let deletable = model.lensLoading ? [] : nodes.filter { model.lensProtection($0.path) == nil }
         Button(deletable.count > 1 ? "把 \(deletable.count) 项移到废纸篓…" : "移到废纸篓…") { confirming = deletable }
             .disabled(deletable.isEmpty)
     }
@@ -169,7 +180,7 @@ struct SpaceLensView: View {
         } action: {
             Button("移到废纸篓") { confirming = model.lensMarked }
                 .keyboardShortcut(.delete, modifiers: .command)
-                .disabled(model.cleaning)
+                .disabled(model.cleaning || model.lensLoading)
         }
     }
 
@@ -214,7 +225,7 @@ private struct LensRow: View {
             )) { Text("勾选 \(node.name)") }
                 .toggleStyle(.checkbox)
                 .labelsHidden()
-                .disabled(covered || protection != nil)
+                .disabled(covered || protection != nil || model.lensLoading)
                 .help(protection ?? (covered ? "所在的文件夹已经勾选，会一起移到废纸篓" : "勾选后可以在别的文件夹继续挑，最后一起移到废纸篓"))
             FileIcon(path: node.path, isDirectory: node.isDirectory)
             Text(node.name)

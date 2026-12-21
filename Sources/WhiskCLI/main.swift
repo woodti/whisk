@@ -132,7 +132,7 @@ case "apps":
 case "uninstall":
     guard let query = args.first else { fail("请指定应用名") }
     let app = findApp(query)
-    let appItem = CleanItem(path: app.path, size: DiskUsage.allocatedSize(atPath: app.path), category: .appBundle,
+    let appItem = CleanItem(path: app.path, size: await DiskUsage.allocatedSize(ofPath: app.path), category: .appBundle,
                             risk: .safe, source: "uninstall", isDirectory: true)
     let leftovers = await LeftoverFinder().leftovers(for: app)
     print("\(app.name)（\(app.bundleID)）")
@@ -148,7 +148,7 @@ case "leftovers":
 case "large":
     let min = option("--min").flatMap(ByteFormat.parse) ?? Int64(settings.largeFileThresholdMB) * 1_000_000
     let roots = args.isEmpty ? nil : args.map { PathTools.expand($0, home: home) }
-    let items = LargeFileFinder(minSize: min, roots: roots).find()
+    let items = await LargeFileFinder(minSize: min, roots: roots).find()
     if jsonOut { printJSON(items); break }
     for i in items {
         print("  \(pad(size(i.size), 10)) \(i.modified.map { $0.formatted(date: .numeric, time: .omitted) } ?? "")  \(short(i.path))")
@@ -181,7 +181,7 @@ case "explain":
     let modified = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
     let advisor = CleanAdvisor(client: ai)
     do {
-        for try await chunk in advisor.explain(path: path, size: DiskUsage.allocatedSize(atPath: path), isDirectory: isDir.boolValue, modified: modified) {
+        for try await chunk in advisor.explain(path: path, size: await DiskUsage.allocatedSize(ofPath: path), isDirectory: isDir.boolValue, modified: modified) {
             print(chunk, terminator: "")
             fflush(stdout)
         }

@@ -115,39 +115,16 @@ public struct JunkScanner: Sendable {
         progress?(ScanProgress(message: "正在查找…", fraction: 0))
         let list = candidates(context: context, skipped: &skipped, skippedRules: &skippedRules, skippedApps: &skippedApps)
 
-        var items: [CleanItem] = []
-        let total = list.count
-        let concurrency = DiskUsage.defaultConcurrency
-        await withTaskGroup(of: CleanItem?.self) { group in
-            var iterator = list.makeIterator()
-            func add(_ c: Candidate) {
-                group.addTask {
-                    let size = DiskUsage.allocatedSize(atPath: c.path)
-                    guard size > 0 else { return nil }
-                    return CleanItem(
-                        path: c.path, size: size, category: c.rule.category, risk: c.rule.risk, source: c.rule.id,
-                        isDirectory: c.isDirectory, modified: c.modified,
-                        requiresPermanentDelete: c.rule.requiresPermanentDelete, note: c.rule.title)
-                }
-            }
-            for _ in 0..<concurrency { if let c = iterator.next() { add(c) } }
-            var done = 0
-            // 进度最多每 50 毫秒报一次，界面看着连续，又不用反复重绘
-            var lastReport = ContinuousClock.now
-            while let item = await group.next() {
-                done += 1
-                if let item { items.append(item) }
-                let now = ContinuousClock.now
-                if now - lastReport >= .milliseconds(50) || done == total {
-                    lastReport = now
-                    progress?(ScanProgress(message: item.map { PathTools.abbreviate($0.path, home: context.home) } ?? "正在统计…",
-                                           fraction: Double(done) / Double(max(total, 1))))
-                }
-                if Task.isCancelled { group.cancelAll(); break }
-                if let c = iterator.next() { add(c) }
-            }
-        }
-        items.sort { $0.size > $1.size }
+        let reporter = progress.map { ScanProgressReporter(paths: list.map(\.path), home: context.home, report: $0) }
+        let sizes = SizeVisitor.total(await TreeWalker.walk(
+            roots: list.map(\.path), visitor: SizeVisitor(rootCount: list.count), onRootDone: { reporter?.finished($0) }))
+        let items = zip(list, sizes).compactMap { c, size -> CleanItem? in
+            guard size > 0 else { return nil }
+            return CleanItem(
+                path: c.path, size: size, category: c.rule.category, risk: c.rule.risk, source: c.rule.id,
+                isDirectory: c.isDirectory, modified: c.modified,
+                requiresPermanentDelete: c.rule.requiresPermanentDelete, note: c.rule.title)
+        }.sorted { $0.size > $1.size }
         var meta: [String: JSONValue] = [:]
         if !skippedRules.isEmpty { meta["skippedRulesAppRunning"] = .array(skippedRules.map { .string($0) }) }
         if !skippedApps.isEmpty { meta["skippedCachesAppRunning"] = .array(skippedApps.sorted().map { .string($0) }) }
@@ -160,6 +137,32 @@ public struct JunkScanner: Sendable {
             return "没有权限，需要在系统设置中授予「完全磁盘访问权限」"
         }
         return ns.localizedDescription
+    }
+}
+
+/// 把「某一项统计完了」换算成进度。最多每 50 毫秒报一次，界面看着连续，又不用反复重绘
+private final class ScanProgressReporter: @unchecked Sendable {
+    private let lock = NSLock()
+    private let paths: [String]
+    private let home: URL
+    private let report: @Sendable (ScanProgress) -> Void
+    private var done = 0
+    private var lastReport = ContinuousClock.now
+
+    init(paths: [String], home: URL, report: @escaping @Sendable (ScanProgress) -> Void) {
+        self.paths = paths
+        self.home = home
+        self.report = report
+    }
+
+    func finished(_ index: Int) {
+        lock.withLock {
+            done += 1
+            let now = ContinuousClock.now
+            guard now - lastReport >= .milliseconds(50) || done == paths.count else { return }
+            lastReport = now
+            report(ScanProgress(message: PathTools.abbreviate(paths[index], home: home), fraction: Double(done) / Double(paths.count)))
+        }
     }
 }
 

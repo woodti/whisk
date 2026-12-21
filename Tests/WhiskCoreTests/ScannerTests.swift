@@ -3,14 +3,14 @@ import Testing
 @testable import WhiskCore
 
 @Suite struct ScannerTests {
-    @Test func diskUsageCountsAllocatedBlocksAndHardLinksOnce() throws {
+    @Test func diskUsageCountsAllocatedBlocksAndHardLinksOnce() async throws {
         let home = try FakeHome()
         let a = try home.file("d/a.bin", bytes: 100_000)
         try home.file("d/sub/b.bin", bytes: 50_000)
-        let one = DiskUsage.allocatedSize(atPath: a)
+        let one = await DiskUsage.allocatedSize(ofPath: a)
         #expect(one >= 100_000)
         try FileManager.default.linkItem(atPath: a, toPath: home.path + "/d/a-link.bin")
-        let total = DiskUsage.allocatedSize(atPath: home.path + "/d")
+        let total = await DiskUsage.allocatedSize(ofPath: home.path + "/d")
         #expect(total >= 150_000)
         #expect(total < 150_000 + one) // 硬链接不重复统计
     }
@@ -112,13 +112,13 @@ import Testing
         #expect(rel == ["~/code/web/node_modules", "~/code/tool/.build"])
     }
 
-    @Test func largeFilesSkipLibraryAndPackages() throws {
+    @Test func largeFilesSkipLibraryAndPackages() async throws {
         let home = try FakeHome()
         try home.file("Movies/big.mov", bytes: 300_000)
         try home.file("Movies/small.mov", bytes: 1_000)
         try home.file("Library/big.cache", bytes: 300_000)
         try home.file("Pictures/Lib.photoslibrary/originals/a.heic", bytes: 300_000)
-        let items = LargeFileFinder(minSize: 200_000, home: home.url).find()
+        let items = await LargeFileFinder(minSize: 200_000, home: home.url).find()
         #expect(items.map(\.name) == ["big.mov"])
     }
 

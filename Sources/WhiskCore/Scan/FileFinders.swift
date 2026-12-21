@@ -19,24 +19,29 @@ public struct LargeFileFinder: Sendable {
         self.roots = roots ?? [home.path]
     }
 
-    public func find(limit: Int = 500) -> [CleanItem] {
-        var result: [CleanItem] = []
-        let libraryPath = home.path + "/Library"
-        DiskUsage.walk(roots: roots, includeFile: { Int64($0.st_blocks) * 512 >= minSize }) { e, _ in
-            if Task.isCancelled { return .stop }
-            if e.isDirectory {
-                if roots.contains(e.path) { return .next }
-                if e.path == libraryPath || Self.prunedNames.contains(e.name) { return .skip }
-                if Self.packageExtensions.contains((e.name as NSString).pathExtension.lowercased()) { return .skip }
-                return .next
+    public func find(limit: Int = 500) async -> [CleanItem] {
+        let visitor = Visitor(minSize: minSize)
+        let result = await TreeWalker.walk(roots: roots, visitor: visitor).flatMap(\.items)
+        return Array(result.sorted { ($0.size, $1.path) > ($1.size, $0.path) }.prefix(limit))
+    }
+
+    private struct Visitor: TreeVisitor {
+        let minSize: Int64
+        var items: [CleanItem] = []
+
+        mutating func visit(_ entry: TreeEntry, in directory: TreeDirectory) -> Bool {
+            if entry.isDirectory {
+                let name = entry.name
+                return !LargeFileFinder.prunedNames.contains(name)
+                    && !LargeFileFinder.packageExtensions.contains((name as NSString).pathExtension.lowercased())
             }
-            if e.size >= minSize {
-                result.append(CleanItem(path: e.path, size: e.size, category: .largeFile, risk: .caution,
-                                        source: "large-files", isDirectory: false, modified: e.modified))
+            if entry.size >= minSize {
+                items.append(CleanItem(path: directory.path(of: entry), size: entry.size, category: .largeFile, risk: .caution,
+                                       source: "large-files", isDirectory: false,
+                                       modified: Date(timeIntervalSince1970: TimeInterval(entry.modified))))
             }
-            return .next
+            return false
         }
-        return Array(result.sorted { $0.size > $1.size }.prefix(limit))
     }
 }
 
@@ -74,33 +79,8 @@ public struct ProjectArtifactFinder: Sendable {
     }
 
     public func find(now: Date = .now) async -> [CleanItem] {
-        let fm = FileManager.default
-        let names = Dictionary(grouping: Self.kinds, by: \.directory)
-        let pruned: Set<String> = [home.path + "/Library", home.path + "/.Trash", home.path + "/Applications"]
-        var found: [(path: String, title: String, projectModified: Date?)] = []
-
-        for root in roots {
-            let baseDepth = root.split(separator: "/").count
-            DiskUsage.walk(roots: [root], includeFile: { _ in false }) { e, _ in
-                if Task.isCancelled { return .stop }
-                guard e.isDirectory else { return .next }
-                if e.path == root { return .next }
-                if pruned.contains(e.path) { return .skip }
-                if e.path.split(separator: "/").count - baseDepth > maxDepth { return .skip }
-                if let kinds = names[e.name] {
-                    if let kind = kinds.first(where: { k in k.markers.contains { fm.fileExists(atPath: e.parentPath + "/" + $0) } }) {
-                        let modified = kind.markers.compactMap {
-                            (try? fm.attributesOfItem(atPath: e.parentPath + "/" + $0))?[.modificationDate] as? Date
-                        }.max()
-                        found.append((e.path, kind.title, modified))
-                        return .skip
-                    }
-                }
-                // 其他隐藏目录和应用包不深入
-                if e.name.hasPrefix(".") || e.name.hasSuffix(".app") { return .skip }
-                return .next
-            }
-        }
+        let visitor = Visitor(maxDepth: maxDepth, pruned: [home.path + "/Library", home.path + "/.Trash", home.path + "/Applications"])
+        let found = await TreeWalker.walk(roots: roots, visitor: visitor).flatMap(\.found)
 
         let sizes = await DiskUsage.allocatedSizes(ofPaths: found.map(\.path))
         return found.compactMap { f in
@@ -112,34 +92,35 @@ public struct ProjectArtifactFinder: Sendable {
                              source: "project-artifacts", isDirectory: true, modified: f.projectModified, note: note)
         }.sorted { $0.size > $1.size }
     }
-}
 
-/// 空间透镜：逐层查看目录占用。
-public struct DiskNode: Sendable, Identifiable, Hashable {
-    public var path: String
-    public var name: String
-    public var size: Int64
-    public var isDirectory: Bool
-    public var id: String { path }
-}
+    private struct Visitor: TreeVisitor {
+        static let names = Dictionary(grouping: ProjectArtifactFinder.kinds, by: \.directory)
+        let maxDepth: Int
+        let pruned: Set<String>
+        var found: [(path: String, title: String, projectModified: Date?)] = []
 
-public enum SpaceLens {
-    public static func children(of path: String) async -> [DiskNode] {
-        let fm = FileManager.default
-        guard let names = try? fm.contentsOfDirectory(atPath: path) else { return [] }
-        let base = path == "/" ? "" : path
-        var dirs: [String: Bool] = [:]
-        var paths: [String] = []
-        for name in names {
-            let p = base + "/" + name
-            guard let attrs = try? fm.attributesOfItem(atPath: p),
-                  let type = attrs[.type] as? FileAttributeType, type != .typeSymbolicLink else { continue }
-            dirs[p] = type == .typeDirectory
-            paths.append(p)
+        init(maxDepth: Int, pruned: Set<String>) {
+            self.maxDepth = maxDepth
+            self.pruned = pruned
         }
-        let sizes = await DiskUsage.allocatedSizes(ofPaths: paths, splitLarge: true)
-        return paths.map {
-            DiskNode(path: $0, name: ($0 as NSString).lastPathComponent, size: sizes[$0] ?? 0, isDirectory: dirs[$0] ?? false)
-        }.sorted { $0.size > $1.size }
+
+        mutating func visit(_ entry: TreeEntry, in directory: TreeDirectory) -> Bool {
+            guard entry.isDirectory, directory.depth < maxDepth else { return false }
+            let name = entry.name
+            let path = directory.path(of: entry)
+            if pruned.contains(path) { return false }
+            if let kinds = Self.names[name] {
+                let fm = FileManager.default
+                if let kind = kinds.first(where: { k in k.markers.contains { fm.fileExists(atPath: directory.path + "/" + $0) } }) {
+                    let modified = kind.markers.compactMap {
+                        (try? fm.attributesOfItem(atPath: directory.path + "/" + $0))?[.modificationDate] as? Date
+                    }.max()
+                    found.append((path, kind.title, modified))
+                    return false
+                }
+            }
+            // 其他隐藏目录和应用包不深入
+            return !name.hasPrefix(".") && !name.hasSuffix(".app")
+        }
     }
 }

@@ -124,7 +124,9 @@ final class AppModel {
     // 空间透镜
     var lensPath: String = UserHome.url.path
     var lensNodes: [DiskNode] = []
+    /// 正在统计：`lensNodes` 里是目前为止的结果，大小还会变
     var lensLoading = false
+    private var lensRun = 0
     /// 最近看过的文件夹。删了东西就地扣减，不重新统计
     private var lensCache = SpaceLensCache(limit: 16)
     /// 勾选要删的条目，跨文件夹保留，按勾选顺序
@@ -487,7 +489,7 @@ final class AppModel {
         // 换了体积条件就停掉上一次查找，免得旧结果后到、盖掉新的
         largeTask?.cancel()
         largeTask = Task {
-            let items = await offMain { LargeFileFinder(minSize: min).find() }
+            let items = await offMain { await LargeFileFinder(minSize: min).find() }
             guard !Task.isCancelled else { return }
             self.largeFiles = items
             self.largeSelection = []
@@ -525,11 +527,21 @@ final class AppModel {
         }
         lensLoading = true
         lensNodes = []
+        lensRun += 1
+        let run = lensRun
         lensTask = Task {
-            let nodes = await offMain { await SpaceLens.children(of: path) }
+            let result = await offMain {
+                await SpaceLens.scan(path) { partial in
+                    Task { @MainActor in
+                        // 换了文件夹，或者最终结果已经到了
+                        guard run == self.lensRun, self.lensLoading, self.lensPath == path else { return }
+                        self.lensNodes = partial
+                    }
+                }
+            }
             guard !Task.isCancelled else { return }
-            self.lensCache.store(nodes, at: path)
-            self.lensNodes = nodes
+            self.lensCache.store(result.nodes, nested: result.nested, at: path)
+            self.lensNodes = result.nodes
             self.lensLoading = false
         }
     }

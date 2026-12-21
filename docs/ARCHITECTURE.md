@@ -5,7 +5,7 @@ Sources/
 ├── WhiskCore/          纯 Swift，可测试，不依赖界面
 │   ├── Models/            CleanItem、ScanReport、JSONValue
 │   ├── Rules/             CleanRule（规则数据）和 BuiltinRules（内置规则）
-│   ├── Scan/              DiskUsage（fts 统计）、JunkScanner、大文件 / 项目产物 / 空间透镜
+│   ├── Scan/              TreeWalker（并行遍历）、DiskUsage、JunkScanner、大文件 / 项目产物 / 空间透镜
 │   ├── Clean/             SafetyPolicy（删除前的安全闸）、Cleaner（清理与撤销）
 │   ├── Apps/              AppInventory、LeftoverFinder（卸载与残留）
 │   ├── Schedule/          ScheduledTask、ScheduleRunner（定时清理）
@@ -18,8 +18,10 @@ Sources/
 ## 扫描流程
 
 1. `JunkScanner` 按规则顺序列出候选路径。越具体的规则越靠前；被认领的路径（以及包含它的父目录）不会再被后面的通用规则统计，避免重复。
-2. 候选路径并发交给 `DiskUsage.allocatedSize` 统计。`DiskUsage` 用 `fts(3)`，`FTS_PHYSICAL | FTS_XDEV`：不跟随符号链接，不跨卷，硬链接按 inode 去重，按 `st_blocks` 计算实际占用。
+2. 候选路径一起交给 `TreeWalker` 统计：用 `getattrlistbulk(2)` 一次取回整个文件夹的信息，以单个文件夹为单位分给最多 8 个线程（再多只会在内核里等锁）。不跟随符号链接，不跨卷，硬链接按 inode 去重，按实际占用的磁盘块计算。大文件、项目瘦身、空间透镜用同一套遍历，只是 `TreeVisitor` 不同。
 3. 生成 `ScanReport`，`safe` 级别默认勾选。
+
+空间透镜统计时边走边给出目前的结果，并把下面两层的列表一起留在 `SpaceLensCache`，点进去不用再扫。
 
 ## 清理流程
 
@@ -42,7 +44,7 @@ Sources/
 ## 定时清理
 
 - 任务存在 `schedules.json`。到期判断：`lastRun + 频率间隔 <= 现在`。
-- 应用打开时每 10 分钟检查一次。
+- 应用打开时每分钟检查一次。
 - 开启后台运行后，应用通过 `SMAppService.agent` 注册包内的 `Contents/Library/LaunchAgents/app.whisk.mac.schedule.plist`，由 launchd 每 30 分钟执行 `whisk schedule run`。此时应用内的检查会让给后台。
 - 智能扫描任务只清理 `safe` 且非废纸篓的条目；文件夹任务的每个匹配项都过 `SafetyPolicy`，递归模式只删文件不删文件夹。
 

@@ -65,7 +65,24 @@ import Testing
         cache.store([], at: "/b")
         cache.store([], at: "/a")
         cache.store([], at: "/c")
-        #expect(cache.folders.map(\.path) == ["/a", "/c"])
+        #expect(cache.nodes(at: "/a") != nil)
+        #expect(cache.nodes(at: "/b") == nil)
+        #expect(cache.nodes(at: "/c") != nil)
+    }
+
+    @Test func nestedFoldersFromOneScanStayInStepAfterDeleting() {
+        var cache = SpaceLensCache()
+        cache.store([dir("/h/Library", 100)], nested: ["/h/Library": [dir("/h/Library/Caches", 60)],
+                                                       "/h/Library/Caches": [dir("/h/Library/Caches/a", 45)]], at: "/h")
+        cache.apply(removed: ["/h/Library/Caches/a": 45])
+        #expect(cache.nodes(at: "/h")?.first?.size == 55)
+        #expect(cache.nodes(at: "/h/Library")?.first?.size == 15)
+        #expect(cache.nodes(at: "/h/Library/Caches")?.isEmpty == true)
+
+        // 刷新某一层时，它下面的旧列表也不能再用；上层不受影响
+        cache.forget("/h/Library")
+        #expect(cache.nodes(at: "/h/Library/Caches") == nil)
+        #expect(cache.nodes(at: "/h") != nil)
     }
 
     @Test func outermostDropsPathsInsideOtherSelectedFolders() {

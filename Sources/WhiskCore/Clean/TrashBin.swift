@@ -27,7 +27,7 @@ public enum TrashBin {
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: dir) else { return nil }
         let paths = names.filter { $0 != ".DS_Store" }.map { dir + "/" + $0 }
             .filter { (try? policy.check($0)) != nil }
-        let sizes = await DiskUsage.allocatedSizes(ofPaths: paths, splitLarge: true)
+        let sizes = await DiskUsage.allocatedSizes(ofPaths: paths)
         return TrashSnapshot(items: paths.map { path in
             let type = (try? FileManager.default.attributesOfItem(atPath: path))?[.type] as? FileAttributeType
             return CleanItem(path: path, size: sizes[path] ?? 0, category: .trash, risk: .caution, source: "trash",

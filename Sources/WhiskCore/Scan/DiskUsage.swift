@@ -1,8 +1,8 @@
 import Darwin
 import Foundation
 
-/// 基于 fts(3) 的目录体积统计：不跟随符号链接、不跨卷、硬链接只算一次，
-/// 统计的是实际占用的磁盘块（和访达「磁盘上」一致），比 FileManager 枚举快得多。
+/// 目录体积统计：不跟随符号链接、不跨卷、硬链接只算一次，
+/// 统计的是实际占用的磁盘块（和访达「磁盘上」一致）。
 public enum DiskUsage {
     public struct Entry: Sendable {
         public var path: String
@@ -22,86 +22,18 @@ public enum DiskUsage {
     }
 
     /// 单个路径（文件或目录）的占用空间
-    public static func allocatedSize(atPath path: String) -> Int64 {
-        tally(path).total
+    public static func allocatedSize(ofPath path: String) async -> Int64 {
+        await allocatedSizes(ofPaths: [path])[path] ?? 0
     }
 
-    /// 一棵子树的统计结果。有多个硬链接的文件单独记，合并几棵子树时才能去重。
-    private struct Tally: Sendable {
-        var plain: Int64 = 0
-        var linked: [HardLink: Int64] = [:]
-        var total: Int64 { linked.values.reduce(plain, +) }
-
-        mutating func merge(_ other: Tally) {
-            plain += other.plain
-            linked.merge(other.linked) { a, _ in a }
-        }
+    /// 并行统计多个路径的大小，每个路径内部也会拆开并行。读不到的算 0。
+    public static func allocatedSizes(ofPaths paths: [String]) async -> [String: Int64] {
+        let unique = Array(Set(paths))
+        let sizes = SizeVisitor.total(await TreeWalker.walk(roots: unique, visitor: SizeVisitor(rootCount: unique.count)))
+        return Dictionary(uniqueKeysWithValues: zip(unique, sizes))
     }
 
-    /// 只累加 stat，不为每个文件创建路径字符串，几十万个文件也不涨内存
-    private static func tally(_ path: String) -> Tally {
-        var t = Tally()
-        traverse(roots: [path]) { _, st, _ in
-            if Task.isCancelled { return .stop }
-            let size = Int64(st.st_blocks) * 512
-            if st.st_nlink > 1, (st.st_mode & S_IFMT) != S_IFDIR {
-                t.linked[HardLink(dev: st.st_dev, ino: st.st_ino)] = size
-            } else {
-                t.plain += size
-            }
-            return .next
-        }
-        return t
-    }
-
-    /// 留一个核给界面和其他任务，扫描时应用仍然跟手
-    public static var defaultConcurrency: Int { max(2, ProcessInfo.processInfo.activeProcessorCount - 1) }
-
-    /// 并发统计多个路径的大小。
-    /// `splitLarge` 会把文件夹再拆开一层并行统计，适合「资源库」这种一个顶其他所有的情况。
-    public static func allocatedSizes(ofPaths paths: [String], concurrency: Int = defaultConcurrency,
-                                      splitLarge: Bool = false) async -> [String: Int64] {
-        var plain: [String: Int64] = [:]
-        var linked: [String: [HardLink: Int64]] = [:]
-        // (归属哪个路径, 实际统计哪个子树)
-        var units: [(owner: String, path: String)] = []
-        for p in paths {
-            guard splitLarge, let (own, children) = splitOnce(p) else { units.append((p, p)); continue }
-            plain[p] = own
-            units += children.map { (p, $0) }
-        }
-        await withTaskGroup(of: (String, Tally).self) { group in
-            var iterator = units.makeIterator()
-            func addNext() {
-                guard let u = iterator.next() else { return }
-                group.addTask { (u.owner, tally(u.path)) }
-            }
-            for _ in 0..<max(1, concurrency) { addNext() }
-            while let (owner, t) = await group.next() {
-                plain[owner, default: 0] += t.plain
-                if !t.linked.isEmpty { linked[owner, default: [:]].merge(t.linked) { a, _ in a } }
-                if Task.isCancelled { group.cancelAll(); break }
-                addNext()
-            }
-        }
-        for (p, links) in linked { plain[p, default: 0] += links.values.reduce(0, +) }
-        return plain
-    }
-
-    /// 目录自身的大小和同一卷上的直接子项；不是目录或读不了就返回 nil
-    private static func splitOnce(_ path: String) -> (own: Int64, children: [String])? {
-        var st = stat()
-        guard lstat(path, &st) == 0, (st.st_mode & S_IFMT) == S_IFDIR,
-              let names = try? FileManager.default.contentsOfDirectory(atPath: path) else { return nil }
-        let base = path == "/" ? "/" : path + "/"
-        let children = names.map { base + $0 }.filter {
-            var c = stat()
-            return lstat($0, &c) == 0 && c.st_dev == st.st_dev
-        }
-        return (Int64(st.st_blocks) * 512, children)
-    }
-
-    /// 前序遍历。目录在进入前回调一次（可返回 .skip 剪枝），文件回调一次。
+    /// 基于 fts(3) 的单线程前序遍历。目录在进入前回调一次（可返回 .skip 剪枝），文件回调一次。
     /// `includeFile` 先按 stat 筛掉不关心的文件，省掉为它们创建路径的开销。
     /// 读取失败（无权限等）的目录会通过 onError 报告。
     public static func walk(
@@ -160,11 +92,6 @@ public enum DiskUsage {
             case .stop: return
             }
         }
-    }
-
-    private struct HardLink: Hashable {
-        var dev: dev_t
-        var ino: ino_t
     }
 }
 
