@@ -148,7 +148,6 @@ struct SmartScanView: View {
             }
         }
         .listStyle(.inset)
-        .animation(.default, value: list)
         .safeAreaBar(edge: .bottom) { bottomBar }
         .confirmationDialog(confirmTitle, isPresented: $confirming) {
             Button(model.settings.cleanMode == .trash ? "清理" : "直接删除", role: .destructive) {
