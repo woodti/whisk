@@ -81,6 +81,8 @@ public struct CleanRecord: Codable, Sendable, Identifiable {
     }
 
     public var freedBytes: Int64 { entries.reduce(0) { $0 + $1.size } }
+    /// 移进了废纸篓、还占着空间的部分
+    public var trashedBytes: Int64 { entries.filter(\.isUndoable).reduce(0) { $0 + $1.size } }
     public var canUndo: Bool { entries.contains(where: \.isUndoable) }
 
     /// 至少有一项还能放回原处。找到一个就停，不用逐个查盘。
@@ -99,6 +101,8 @@ public struct Cleaner: Sendable {
 
     public var policy: SafetyPolicy
     public var trasher: Trasher
+    /// 清理模拟器：清空设备，或删除系统镜像
+    var simulator: @Sendable (CleanItem) throws -> Void = SimulatorControl.remove
 
     public static let fileManagerTrasher: Trasher = { url in
         // 演示目录（WHISK_HOME）里的东西放进演示目录自己的 .Trash，不混进真实的废纸篓
@@ -132,6 +136,13 @@ public struct Cleaner: Sendable {
         // 先删深层路径，避免父目录先被移走导致子路径失效
         for item in items.sorted(by: { $0.path.count > $1.path.count }) {
             do {
+                if item.category == .simulator {
+                    // 系统镜像不在个人目录里，由 simctl 按编号删除；设备照常检查白名单和路径
+                    if item.source != SimulatorFinder.runtimeSource { try policy.check(item.path) }
+                    try simulator(item)
+                    entries.append(CleanEntry(originalPath: item.path, trashedPath: nil, size: item.size, category: item.category))
+                    continue
+                }
                 try policy.check(item.path)
                 if mode == .permanent || item.requiresPermanentDelete {
                     try fm.removeItem(atPath: item.path)

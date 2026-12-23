@@ -72,11 +72,22 @@ final class AppModel {
     // 智能扫描
     var scanning = false
     var scanProgress = ScanProgress(message: "", fraction: 0)
-    var report: ScanReport?
+    var report: ScanReport? {
+        didSet { suggestions = report.map(SuggestionBuilder.build) ?? SuggestionList() }
+    }
+    private(set) var suggestions = SuggestionList()
+    /// 常规垃圾已经列出来了，还在后台继续找更多
+    var digging = false
+    /// 正在等它退出的应用
+    var quittingAppID: String?
+    var quitError: String?
+    /// 交换文件占的空间，重启才能腾出来
+    private(set) var swapSize: Int64 = 0
     var selection: Set<String> = []
     /// 扫描时正在运行的应用：Bundle ID → 名字
     private(set) var runningAppNames: [String: String] = [:]
     private var scanTask: Task<Void, Never>?
+    private var scanRun = 0
 
     // AI
     /// 当前可用的模型；nil 表示没配置
@@ -216,7 +227,13 @@ final class AppModel {
 
     func startScan() {
         guard !scanning else { return }
+        scanTask?.cancel()
+        scanRun += 1
+        let run = scanRun
         scanning = true
+        digging = false
+        quitError = nil
+        swapSize = UserHome.override == nil ? SwapUsage.current() : 0
         discardAdvice()
         lastRecord = nil
         scanProgress = ScanProgress(message: "正在准备…", fraction: 0)
@@ -224,28 +241,115 @@ final class AppModel {
         runningAppNames = Dictionary(NSWorkspace.shared.runningApplications.compactMap { app in
             app.bundleIdentifier.map { ($0, app.localizedName ?? $0) }
         }, uniquingKeysWith: { a, _ in a })
-        let running = Set(runningAppNames.keys)
-        let context = ScanContext(excludedPaths: settings.excludedPaths, runningBundleIDs: running)
+        let running = NSWorkspace.shared.runningApplications.compactMap { app in
+            app.bundleIdentifier.map { id in
+                RunningApp(bundleID: id, names: [app.localizedName, app.bundleURL?.deletingPathExtension().lastPathComponent,
+                                                 app.executableURL?.lastPathComponent].compactMap { $0 }, pid: app.processIdentifier)
+            }
+        }
+        let context = ScanContext(excludedPaths: settings.excludedPaths, runningApps: running, fullDiskAccess: hasFullDiskAccess && volume != nil)
         let rulesURL = AppPaths.userRulesFile()
         scanTask = Task {
-            let report = await offMain {
-                await JunkScanner.withUserRules(at: rulesURL).scan(context: context) { p in
-                    Task { @MainActor in if self.scanning { self.scanProgress = p } }
+            // 用流按顺序送回来，免得后一批先到
+            let (batches, feed) = AsyncStream.makeStream(of: ScanReport.self)
+            async let done: Void = offMain {
+                await SmartScanner(junk: .withUserRules(at: rulesURL)).scan(context: context) { p in
+                    Task { @MainActor in if run == self.scanRun, self.scanning || self.digging { self.scanProgress = p } }
+                } onFound: { feed.yield($0) }
+                feed.finish()
+            }
+            for await batch in batches {
+                guard !Task.isCancelled, run == self.scanRun else { break }
+                if self.scanning {
+                    self.report = batch
+                    self.selection = batch.defaultSelection
+                    self.scanning = false
+                    self.digging = true
+                } else {
+                    // 期间用户可能已经清理或改过勾选，只添新的
+                    self.report?.append(batch)
+                    self.selection.formUnion(batch.defaultSelection)
                 }
             }
-            guard !Task.isCancelled else { return }
-            self.report = report
-            self.selection = report.defaultSelection
-            self.scanning = false
+            await done
+            guard !Task.isCancelled, run == self.scanRun else { return }
+            self.digging = false
             await self.aiTask?.value
             // 扫完自动让 AI 解读，用户不用找按钮
-            if self.ai != nil && self.settings.aiAutoReview && !report.items.isEmpty { self.requestAdvice() }
+            guard self.ai != nil, self.settings.aiAutoReview, self.report != nil else { return }
+            self.requestAdvice()
+            await self.adviceTask?.value
+            guard run == self.scanRun else { return }
+            await self.findUnknownFolders(run: run, running: running)
+        }
+    }
+
+    /// 规则认不出的大文件夹，问 AI 是什么。只列出它认为能删的，从不自动勾选
+    private func findUnknownFolders(run: Int, running: [RunningApp]) async {
+        guard let ai, let report, adviceError == nil else { return }
+        let excluded = settings.excludedPaths
+        let found = await offMain { () -> [CleanItem] in
+            let items = Array(await UnknownFolderFinder().find(excluding: report, excludedPaths: excluded, running: running).prefix(30))
+            guard !items.isEmpty else { return [] }
+            var cache = AINoteCache.load()
+            guard let advice = try? await CleanAdvisor(client: ai).review(items: items, cache: &cache) else { return [] }
+            try? cache.save()
+            let reasons = Dictionary(advice.recommendations.filter { $0.action == .clean }.map { ($0.path, $0.reason) }, uniquingKeysWith: { a, _ in a })
+            return items.compactMap { item in
+                guard let reason = reasons[item.path] else { return nil }
+                var item = item
+                item.note = reason
+                return item
+            }
+        }
+        guard run == scanRun, !found.isEmpty, self.report != nil else { return }
+        self.report?.append(ScanReport(items: found))
+    }
+
+    /// 请应用退出，退出后把它的缓存加进来并勾上
+    func quitAndInclude(_ blocked: BlockedCache) {
+        guard quittingAppID == nil else { return }
+        quittingAppID = blocked.bundleID
+        quitError = nil
+        let run = scanRun
+        let name = runningAppNames[blocked.bundleID] ?? blocked.bundleID
+        Task {
+            defer { quittingAppID = nil }
+            let apps = NSRunningApplication.runningApplications(withBundleIdentifier: blocked.bundleID)
+            apps.forEach { $0.terminate() }
+            for _ in 0..<50 where apps.contains(where: { !$0.isTerminated }) { try? await Task.sleep(for: .milliseconds(200)) }
+            guard run == scanRun, var report else { return }
+            guard apps.allSatisfy(\.isTerminated) else {
+                quitError = "\(name) 还没有退出，可能在等你保存内容。退出后重新扫描即可。"
+                return
+            }
+            var items = report.blocked.filter { $0.blockedBy == blocked.bundleID }
+            report.blocked.removeAll { $0.blockedBy == blocked.bundleID }
+            for i in items.indices {
+                items[i].blockedBy = nil
+                if items[i].title == nil { items[i].title = "\(name) · 缓存" }
+            }
+            let batch = ScanReport(items: items)
+            report.append(batch)
+            withAnimation {
+                self.report = report
+                self.selection.formUnion(batch.defaultSelection)
+            }
+        }
+    }
+
+    /// 只在运行中的普通应用才值得提示退出，系统服务和自己除外
+    var quittableCaches: [BlockedCache] {
+        suggestions.blocked.filter { b in
+            b.bundleID != Bundle.main.bundleIdentifier
+                && NSRunningApplication.runningApplications(withBundleIdentifier: b.bundleID).contains { $0.activationPolicy == .regular }
         }
     }
 
     func cancelScan() {
         scanTask?.cancel()
         scanning = false
+        digging = false
     }
 
     var selectedItems: [CleanItem] {
@@ -255,7 +359,8 @@ final class AppModel {
     // MARK: AI
 
     func requestAdvice() {
-        guard let ai, let items = report?.items, !items.isEmpty, !adviceLoading else { return }
+        // 项目产物、模拟器这些规则已经说得很清楚，不用再问 AI，也不把项目名发出去
+        guard let ai, let items = report?.items.filter({ CleanCategory.junkCategories.contains($0.category) }), !items.isEmpty, !adviceLoading else { return }
         adviceLoading = true
         adviceError = nil
         adviceProgress = nil

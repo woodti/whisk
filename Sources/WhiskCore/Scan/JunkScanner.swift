@@ -16,13 +16,18 @@ public struct ScanContext: Sendable {
     public var excludedPaths: [String]
     /// 正在运行的应用，对应规则会被跳过
     public var runningBundleIDs: Set<String>
+    public var runningApps: [RunningApp]
+    /// 有「完全磁盘访问权限」时才看沙盒应用的容器
+    public var fullDiskAccess: Bool
 
     public init(home: URL = UserHome.url, now: Date = .now,
-                excludedPaths: [String] = [], runningBundleIDs: Set<String> = []) {
+                excludedPaths: [String] = [], runningBundleIDs: Set<String> = [], runningApps: [RunningApp] = [], fullDiskAccess: Bool = false) {
         self.home = home
         self.now = now
         self.excludedPaths = excludedPaths
-        self.runningBundleIDs = runningBundleIDs
+        self.runningBundleIDs = runningBundleIDs.union(runningApps.map(\.bundleID))
+        self.runningApps = runningApps
+        self.fullDiskAccess = fullDiskAccess
     }
 }
 
@@ -39,6 +44,8 @@ public struct JunkScanner: Sendable {
         var rule: CleanRule
         var isDirectory: Bool
         var modified: Date?
+        /// 正在运行、占着它的应用
+        var blockedBy: String?
     }
 
     /// 第一步：按规则列出候选条目（只读目录，不算大小）
@@ -58,13 +65,10 @@ public struct JunkScanner: Sendable {
         }
 
         for rule in rules {
-            if !rule.appBundleIDs.isEmpty, !context.runningBundleIDs.isDisjoint(with: rule.appBundleIDs) {
-                // 应用在运行：仍然认领路径，免得被通用规则顺手清掉
-                let bases = rule.targets.map { PathTools.expand($0.path, home: context.home) }
-                claimed.append(contentsOf: bases)
-                // 只有确实有缓存可清时才提示「已跳过」，否则只是噪音
-                if bases.contains(where: { fm.fileExists(atPath: $0) }) { skippedRules.append(rule.id) }
-                continue
+            // 应用在运行：照样列出来，但标成「退出后才能清」，也免得被通用规则顺手清掉
+            let blocker = rule.appBundleIDs.first(where: context.runningBundleIDs.contains)
+            if blocker != nil, rule.targets.contains(where: { fm.fileExists(atPath: PathTools.expand($0.path, home: context.home)) }) {
+                skippedRules.append(rule.id)
             }
             for target in rule.targets {
                 let base = PathTools.expand(target.path, home: context.home)
@@ -89,10 +93,11 @@ public struct JunkScanner: Sendable {
                 }
                 for path in paths where !isExcluded(path) && !isClaimed(path) {
                     // ~/Library/Caches/<bundle id> 属于正在运行的应用：删了会立刻重建，还可能让它出错
+                    var blocker = blocker
                     if rule.skipsRunningAppCaches,
                        context.runningBundleIDs.contains((path as NSString).lastPathComponent) {
+                        blocker = (path as NSString).lastPathComponent
                         skippedApps.append((path as NSString).lastPathComponent)
-                        continue
                     }
                     let attrs = try? fm.attributesOfItem(atPath: path)
                     let type = attrs?[.type] as? FileAttributeType
@@ -100,7 +105,8 @@ public struct JunkScanner: Sendable {
                     let modified = attrs?[.modificationDate] as? Date
                     if let days = rule.minAgeDays, let modified,
                        context.now.timeIntervalSince(modified) < Double(days) * 86400 { continue }
-                    result.append(Candidate(path: path, rule: rule, isDirectory: type == .typeDirectory, modified: modified))
+                    result.append(Candidate(path: path, rule: rule, isDirectory: type == .typeDirectory, modified: modified,
+                                            blockedBy: blocker))
                 }
                 if target.mode == .itself || target.pattern == nil { claimed.append(base) }
             }
@@ -118,17 +124,21 @@ public struct JunkScanner: Sendable {
         let reporter = progress.map { ScanProgressReporter(paths: list.map(\.path), home: context.home, report: $0) }
         let sizes = SizeVisitor.total(await TreeWalker.walk(
             roots: list.map(\.path), visitor: SizeVisitor(rootCount: list.count), onRootDone: { reporter?.finished($0) }))
-        let items = zip(list, sizes).compactMap { c, size -> CleanItem? in
+        let found = zip(list, sizes).compactMap { c, size -> CleanItem? in
             guard size > 0 else { return nil }
-            return CleanItem(
+            var item = CleanItem(
                 path: c.path, size: size, category: c.rule.category, risk: c.rule.risk, source: c.rule.id,
                 isDirectory: c.isDirectory, modified: c.modified,
                 requiresPermanentDelete: c.rule.requiresPermanentDelete, note: c.rule.title)
+            item.blockedBy = c.blockedBy
+            return item
         }.sorted { $0.size > $1.size }
         var meta: [String: JSONValue] = [:]
         if !skippedRules.isEmpty { meta["skippedRulesAppRunning"] = .array(skippedRules.map { .string($0) }) }
         if !skippedApps.isEmpty { meta["skippedCachesAppRunning"] = .array(skippedApps.sorted().map { .string($0) }) }
-        return ScanReport(items: items, skipped: skipped, createdAt: context.now, metadata: meta)
+        var report = ScanReport(items: found.filter { $0.blockedBy == nil }, skipped: skipped, createdAt: context.now, metadata: meta)
+        report.blocked = found.filter { $0.blockedBy != nil }
+        return report
     }
 
     static func reason(for error: Error) -> String {

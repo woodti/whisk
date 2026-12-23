@@ -65,6 +65,31 @@ spread "Library/Caches/com.example.podcatcher" 260 2
 spread "Library/Logs/PixelStudio" 120 2
 spread "Library/Logs/DiagnosticReports" 40 2
 
+# 用网页技术做的应用，缓存藏在「应用程序支持」里
+webcache() { # <应用文件夹> <大小>
+  spread "Library/Application Support/$1/Cache/Cache_Data" $2 3
+  spread "Library/Application Support/$1/Code Cache/js" 60 2
+  spread "Library/Application Support/$1/Service Worker/CacheStorage/a" 180 2
+}
+webcache "Note Garden" 1350
+webcache "Tidewave Chat" 920
+
+# ---------- iOS 模拟器 ----------
+simulator() { # <UDID> <名字> <系统> <大小> <最近使用>
+  local dir="Library/Developer/CoreSimulator/Devices/$1"
+  spread "$dir/data/Library" $4 4
+  cat > "$DEMO/$dir/device.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict><key>UDID</key><string>$1</string><key>name</key><string>$2</string>
+<key>runtime</key><string>com.apple.CoreSimulator.SimRuntime.$3</string><key>state</key><integer>1</integer></dict></plist>
+PLIST
+  age "$dir/device.plist" $5
+}
+simulator 0A1B2C3D-0000-4000-8000-000000000001 "iPhone 17 Pro" iOS-26-5 4300 $(date -v-52d +%Y%m%d%H%M)
+simulator 0A1B2C3D-0000-4000-8000-000000000002 "iPad Air 11-inch (M4)" iOS-26-5 3600 $(date -v-75d +%Y%m%d%H%M)
+simulator 0A1B2C3D-0000-4000-8000-000000000003 "iPhone 18 Pro" iOS-27-1 2100 $(date -v-1d +%Y%m%d%H%M)
+
 # ---------- iPhone、邮件、下载 ----------
 blob "Library/iTunes/iPhone Software Updates/iPhone17,1_18.5_22F76_Restore.ipsw" 1500 202506011000
 spread "Library/Application Support/MobileSync/Backup/00008110-000A1B2C3D4E5F6A" 2400 4 202503150900
@@ -93,10 +118,10 @@ text "Documents/待办.md" "# 本周
 project() { # <目录> <标记文件> <产物目录> <大小> <修改时间>
   text "Developer/$1/$2" "{}"
   spread "Developer/$1/$3" $4 3
-  age "Developer/$1/$2" $5
+  age "Developer/$1/$2" $5; age "Developer/$1/$3" $5; age "Developer/$1" $5
 }
 project weather-web package.json node_modules 620 202509011000
-text "Developer/weather-web/next.config.js" "module.exports = {}"; age "Developer/weather-web/next.config.js" 202509011000
+text "Developer/weather-web/next.config.js" "module.exports = {}"; age "Developer/weather-web/next.config.js" 202509011000; age "Developer/weather-web" 202509011000
 spread "Developer/weather-web/.next" 180 2
 project swift-todo Package.swift .build 1100 $(date -v-2d +%Y%m%d%H%M)
 project rust-cli Cargo.toml target 1400 $(date -v-45d +%Y%m%d%H%M)

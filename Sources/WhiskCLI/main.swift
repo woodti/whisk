@@ -9,6 +9,7 @@ let usage = """
 
 用法：
   whisk scan [--json]                         扫描可清理的垃圾
+  whisk suggest [--json]                      找出最值得清理的几类，说明理由
   whisk clean [--yes] [--all] [--permanent]   清理扫描结果（不加 --yes 只预演）
   whisk apps [--json]                         列出已安装应用
   whisk uninstall <应用名或 Bundle ID> [--yes] 卸载应用及其残留
@@ -72,7 +73,8 @@ func fail(_ msg: String) -> Never {
 func printItems(_ items: [CleanItem]) {
     for item in items {
         let mark = item.risk == .safe ? "✓" : "?"
-        print("  \(mark) \(pad(size(item.size), 10)) \(short(item.path))")
+        let title = item.title.map { "\($0)  " } ?? ""
+        print("  \(mark) \(pad(size(item.size), 10)) \(title)\(short(item.path))")
     }
 }
 
@@ -94,7 +96,17 @@ func printItems(_ items: [CleanItem]) {
 
 @MainActor func scanJunk() async -> ScanReport {
     let scanner = JunkScanner.withUserRules(at: AppPaths.userRulesFile())
-    return await scanner.scan(context: ScanContext(excludedPaths: settings.excludedPaths))
+    return await scanner.scan(context: scanContext())
+}
+
+@MainActor func scanContext() -> ScanContext {
+    let running = NSWorkspace.shared.runningApplications.compactMap { app in
+        app.bundleIdentifier.map { id in
+            RunningApp(bundleID: id, names: [app.localizedName, app.bundleURL?.deletingPathExtension().lastPathComponent,
+                                             app.executableURL?.lastPathComponent].compactMap { $0 }, pid: app.processIdentifier)
+        }
+    }
+    return ScanContext(excludedPaths: settings.excludedPaths, runningApps: running, fullDiskAccess: Permissions.hasFullDiskAccess(home: home))
 }
 
 @MainActor func findApp(_ query: String) -> InstalledApp {
@@ -121,6 +133,22 @@ case "scan", "clean":
     let safe = report.items.filter { $0.risk == .safe }
     print("\n共 \(size(report.totalSize))，其中可放心清理 \(size(safe.reduce(0) { $0 + $1.size }))（✓），需确认（?）的默认不清理。")
     if command == "clean" { runClean(includeAll ? report.items : safe, origin: "cli") }
+
+case "suggest":
+    let report = await SmartScanner(junk: .withUserRules(at: AppPaths.userRulesFile())).scan(context: scanContext())
+    let list = SuggestionBuilder.build(report)
+    if jsonOut { printJSON(list); break }
+    let items = Dictionary(report.items.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
+    print("最多可以腾出 \(size(list.totalSize))")
+    for s in list.suggestions {
+        print("\n\(s.title)  \(size(s.size))\(s.recommended ? "（可放心清理）" : "（需确认）")\n  \(s.reason)")
+        printItems(Array(s.paths.compactMap { items[$0] }.prefix(5)))
+        if s.paths.count > 5 { print("    … 另外 \(s.paths.count - 5) 项") }
+    }
+    if !list.blocked.isEmpty { print("\n退出这些应用后还能清：") }
+    for b in list.blocked {
+        print("  \(pad(size(b.size), 10)) \(NSRunningApplication.runningApplications(withBundleIdentifier: b.bundleID).first?.localizedName ?? b.bundleID)")
+    }
 
 case "apps":
     let apps = await AppInventory().listWithSizes()

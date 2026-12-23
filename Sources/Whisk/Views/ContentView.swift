@@ -123,14 +123,18 @@ struct CleanResultBanner: View {
 
     /// 移到废纸篓并不会立刻腾出空间，标题如实说
     var title: String {
-        let size = ByteFormat.string(record.freedBytes)
-        return record.canUndo ? "已移到废纸篓 \(size)" : "已释放 \(size)"
+        let trashed = record.canUndo ? record.trashedBytes : 0
+        let freed = record.freedBytes - trashed
+        if trashed == 0 { return "已释放 \(ByteFormat.string(freed))" }
+        return "已移到废纸篓 \(ByteFormat.string(trashed))" + (freed > 0 ? "，已释放 \(ByteFormat.string(freed))" : "")
     }
 
     var detail: String {
         var s = record.canUndo
             ? "\(record.entries.count) 项，倒空废纸篓后才会腾出空间；倒空前随时可以撤销"
             : "\(record.entries.count) 项已删除"
+        let gone = record.entries.filter { $0.trashedPath == nil }.count
+        if record.canUndo, gone > 0 { s += "。其中 \(gone) 项是直接清空的，不能撤销" }
         if !record.failures.isEmpty {
             s += "，\(record.failures.count) 项失败：\(record.failures.first!.reason)"
         }

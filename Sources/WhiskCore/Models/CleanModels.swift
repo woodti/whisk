@@ -28,6 +28,9 @@ public enum CleanCategory: String, Codable, Sendable, CaseIterable, Identifiable
     case appLeftover
     case largeFile
     case projectArtifact
+    case simulator
+    /// 规则不认识、由 AI 找出来的
+    case other
 
     public var id: String { rawValue }
 
@@ -35,6 +38,9 @@ public enum CleanCategory: String, Codable, Sendable, CaseIterable, Identifiable
     public static let junkCategories: [CleanCategory] = [
         .systemCache, .logs, .developer, .browser, .iosData, .mail, .installers, .trash,
     ]
+
+    /// 智能扫描结果里的全部分类
+    public static let scanCategories: [CleanCategory] = junkCategories + [.simulator, .projectArtifact, .appLeftover, .largeFile, .other]
 
     public var title: String {
         switch self {
@@ -50,6 +56,8 @@ public enum CleanCategory: String, Codable, Sendable, CaseIterable, Identifiable
         case .appLeftover: "应用残留"
         case .largeFile: "大文件"
         case .projectArtifact: "项目依赖与构建产物"
+        case .simulator: "iOS 模拟器"
+        case .other: "其他"
         }
     }
 
@@ -67,6 +75,8 @@ public enum CleanCategory: String, Codable, Sendable, CaseIterable, Identifiable
         case .appLeftover: "puzzlepiece.extension"
         case .largeFile: "doc.richtext"
         case .projectArtifact: "folder.badge.gearshape"
+        case .simulator: "iphone"
+        case .other: "questionmark.folder"
         }
     }
 
@@ -84,6 +94,8 @@ public enum CleanCategory: String, Codable, Sendable, CaseIterable, Identifiable
         case .appLeftover: "已删除应用留下的配置、缓存和容器。"
         case .largeFile: "体积较大的文件。"
         case .projectArtifact: "node_modules、.build、target 等可重新生成的目录。"
+        case .simulator: "模拟器设备的数据和系统镜像，清理后不能撤销。"
+        case .other: "AI 判断可以清理的文件夹，请确认后再删。"
         }
     }
 }
@@ -102,6 +114,12 @@ public struct CleanItem: Codable, Sendable, Identifiable, Hashable {
     public var requiresPermanentDelete: Bool
     /// 补充说明，例如「属于 Xcode」「90 天未修改」
     public var note: String?
+    /// 比文件名更好懂的名字，例如「iPhone 17（iOS 27.0）」
+    public var title: String?
+    /// 正在使用它的应用的 Bundle ID，退出后才能清
+    public var blockedBy: String?
+    /// 模拟器的编号，交给 simctl 用
+    public var reference: String?
 
     public var id: String { path }
     public var url: URL { URL(fileURLWithPath: path) }
@@ -140,6 +158,8 @@ public struct ScanReport: Codable, Sendable {
     public var schemaVersion: Int
     public var createdAt: Date
     public var items: [CleanItem]
+    /// 应用正在运行、暂时不能清的缓存
+    public var blocked: [CleanItem] = []
     public var skipped: [SkippedPath]
     public var metadata: [String: JSONValue]
 
@@ -156,6 +176,7 @@ public struct ScanReport: Codable, Sendable {
         schemaVersion = try c.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? .now
         items = try c.decodeIfPresent([CleanItem].self, forKey: .items) ?? []
+        blocked = try c.decodeIfPresent([CleanItem].self, forKey: .blocked) ?? []
         skipped = try c.decodeIfPresent([SkippedPath].self, forKey: .skipped) ?? []
         metadata = try c.decodeIfPresent([String: JSONValue].self, forKey: .metadata) ?? [:]
     }

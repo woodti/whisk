@@ -1,10 +1,13 @@
-import WhiskCore
+import AppKit
 import SwiftUI
+import WhiskCore
 
 struct SmartScanView: View {
     @Environment(AppModel.self) private var model
     @State private var confirming = false
-    @State private var expanded: Set<CleanCategory> = []
+    @State private var expanded: Set<String> = []
+    /// false 看智能建议，true 按类别看全部
+    @State private var showsAll = false
     @AppStorage("hideAIPromo") private var hideAIPromo = false
 
     var body: some View {
@@ -50,7 +53,7 @@ struct SmartScanView: View {
             VStack(spacing: 8) {
                 Text("给 Mac 腾出空间")
                     .font(.largeTitle.weight(.semibold))
-                Text("扫描缓存、日志、开发工具垃圾和安装包。默认移到废纸篓，倒空废纸篓前都能撤销。")
+                Text("找出最占地方、又能放心清的，告诉你为什么。默认移到废纸篓，倒空前都能撤销。")
                     .foregroundStyle(.secondary)
             }
             Button {
@@ -94,58 +97,134 @@ struct SmartScanView: View {
     // MARK: 结果
 
     func resultView(_ report: ScanReport) -> some View {
-        List {
+        let list = model.suggestions
+        return List {
             Section {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(ByteFormat.string(report.totalSize))
+                        Text(ByteFormat.string(showsAll ? report.totalSize : list.totalSize))
                             .font(.largeTitle.weight(.semibold))
                             .monospacedDigit()
-                        Text("可清理")
+                            .contentTransition(.numericText())
+                        Text(showsAll ? "可清理" : "建议清理")
                             .foregroundStyle(.secondary)
                         Spacer()
-                        Text("扫描于 \(report.createdAt.formatted(date: .omitted, time: .shortened))")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        if model.digging {
+                            ProgressView().controlSize(.small)
+                            Text(model.scanProgress.message)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        } else {
+                            Text("扫描于 \(report.createdAt.formatted(date: .omitted, time: .shortened))")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                     if let record = model.lastRecord { CleanResultBanner(record: record) }
                     adviceBanner
-                    if case .array(let ids)? = report.metadata["skippedRulesAppRunning"], !ids.isEmpty {
-                        let names = ids.compactMap { v -> String? in
-                            guard case .string(let id) = v else { return nil }
-                            return BuiltinRules.all.first { $0.id == id }?.title
-                        }
-                        Label("\(names.joined(separator: "、")) 正在运行，已跳过它的缓存。退出后重新扫描即可清理。", systemImage: "info.circle")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                    }
-                    if case .array(let ids)? = report.metadata["skippedCachesAppRunning"], !ids.isEmpty {
-                        Label("\(runningAppNames(ids)) 正在运行，已跳过它们的缓存。", systemImage: "info.circle")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                    }
                     FullDiskAccessBanner()
+                    Picker("显示方式", selection: $showsAll) {
+                        Text("智能建议").tag(false)
+                        Text("按类别").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
                 }
                 .padding(.vertical, 6)
             }
 
-            ForEach(CleanCategory.junkCategories) { category in
-                let items = report.items(in: category)
-                if !items.isEmpty {
-                    categorySection(category, items: items)
+            if showsAll {
+                ForEach(CleanCategory.scanCategories) { category in
+                    let items = report.items(in: category)
+                    if !items.isEmpty {
+                        ItemGroup(id: category.rawValue, title: category.title, detail: category.summary, symbol: category.symbol,
+                                  items: items, expanded: $expanded)
+                    }
                 }
+            } else {
+                suggestionSections(report, list)
             }
         }
         .listStyle(.inset)
+        .animation(.default, value: list)
         .safeAreaBar(edge: .bottom) { bottomBar }
         .confirmationDialog(confirmTitle, isPresented: $confirming) {
-            Button(model.settings.cleanMode == .trash ? "移到废纸篓" : "直接删除", role: .destructive) {
+            Button(model.settings.cleanMode == .trash ? "清理" : "直接删除", role: .destructive) {
                 Task { await model.cleanSelectedJunk() }
             }
         } message: {
             Text(confirmMessage)
         }
+    }
+
+    // MARK: 智能建议
+
+    @ViewBuilder
+    func suggestionSections(_ report: ScanReport, _ list: SuggestionList) -> some View {
+        let items = Dictionary(report.items.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
+        let safe = list.suggestions.filter(\.recommended), ask = list.suggestions.filter { !$0.recommended }
+        if list.suggestions.isEmpty, !model.digging {
+            ContentUnavailableView("没有值得清理的内容", systemImage: "checkmark.circle",
+                                   description: Text("零碎的小项可以在「按类别」里查看。"))
+        }
+        if !safe.isEmpty {
+            Section("可以放心清") { ForEach(safe) { row($0, items) } }
+        }
+        if !ask.isEmpty {
+            Section("占得多，由你决定") { ForEach(ask) { row($0, items) } }
+        }
+        let blocked = model.quittableCaches
+        if !blocked.isEmpty {
+            Section("退出应用后还能清") {
+                ForEach(blocked) { blockedRow($0) }
+                if let error = model.quitError {
+                    Label(error, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.secondary)
+                }
+            }
+        }
+        if model.swapSize >= 4_000_000_000 {
+            Section("不用删东西也能腾出来") {
+                HStack(spacing: 10) {
+                    Image(systemName: "restart").foregroundStyle(.tint).frame(width: 22)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("重启一次 Mac").font(.headline)
+                        Text("内存不够时，系统把一部分数据临时放在了磁盘上，重启后会自动清掉")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Text("约 \(ByteFormat.string(model.swapSize))").monospacedDigit()
+                }
+                .padding(.vertical, 4)
+            }
+        }
+    }
+
+    func row(_ s: Suggestion, _ items: [String: CleanItem]) -> some View {
+        ItemGroup(id: s.id, title: s.title, detail: s.reason, symbol: s.symbol, items: s.paths.compactMap { items[$0] }, expanded: $expanded)
+    }
+
+    func blockedRow(_ blocked: BlockedCache) -> some View {
+        HStack(spacing: 10) {
+            if let app = NSRunningApplication.runningApplications(withBundleIdentifier: blocked.bundleID).first?.bundleURL {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: app.path)).resizable().frame(width: 22, height: 22)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(model.runningAppNames[blocked.bundleID] ?? blocked.bundleID).font(.headline)
+                Text("正在运行，它的缓存先不动").font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Text(ByteFormat.string(blocked.size)).monospacedDigit()
+            if model.quittingAppID == blocked.bundleID {
+                ProgressView().controlSize(.small)
+            } else {
+                Button("退出并加入") { model.quitAndInclude(blocked) }
+                    .disabled(model.quittingAppID != nil || model.cleaning)
+                    .help("请它退出，然后把它的缓存加进来并勾选。没保存的内容它会先问你")
+            }
+        }
+        .padding(.vertical, 4)
     }
 
     @ViewBuilder
@@ -218,58 +297,6 @@ struct SmartScanView: View {
         return parts.joined(separator: " · ")
     }
 
-    func categorySection(_ category: CleanCategory, items: [CleanItem]) -> some View {
-        @Bindable var model = model
-        let paths = Set(items.map(\.path))
-        let selected = paths.intersection(model.selection)
-        let selectedSize = items.filter { selected.contains($0.path) }.reduce(0) { $0 + $1.size }
-        let isExpanded = Binding(
-            get: { expanded.contains(category) },
-            set: { if $0 { expanded.insert(category) } else { expanded.remove(category) } }
-        )
-        return Section {
-            DisclosureGroup(isExpanded: isExpanded) {
-                ForEach(items) { item in
-                    ItemRow(item: item, isOn: Binding(
-                        get: { model.selection.contains(item.path) },
-                        set: { if $0 { model.selection.insert(item.path) } else { model.selection.remove(item.path) } }
-                    ))
-                }
-            } label: {
-                HStack(spacing: 10) {
-                    Toggle(isOn: Binding(
-                        get: { !selected.isEmpty },
-                        set: { on in
-                            if on { model.selection.formUnion(paths) } else { model.selection.subtract(paths) }
-                        }
-                    )) { EmptyView() }
-                    .toggleStyle(.checkbox)
-                    .labelsHidden()
-                    Image(systemName: category.symbol)
-                        .foregroundStyle(.tint)
-                        .frame(width: 22)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(category.title).font(.headline)
-                        Text(category.summary)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text(ByteFormat.string(items.reduce(0) { $0 + $1.size }))
-                            .monospacedDigit()
-                        Text("已选 \(ByteFormat.string(selectedSize))")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                    }
-                }
-                .padding(.vertical, 4)
-            }
-        }
-    }
-
     var bottomBar: some View {
         let items = model.selectedItems
         let total = items.reduce(0) { $0 + $1.size }
@@ -292,29 +319,88 @@ struct SmartScanView: View {
         }
     }
 
-    /// Bundle ID 换成应用名，最多列 4 个
-    func runningAppNames(_ ids: [JSONValue]) -> String {
-        let names = ids.compactMap { v -> String? in
-            guard case .string(let id) = v else { return nil }
-            return model.runningAppNames[id] ?? id
-        }
-        return names.count > 4 ? names.prefix(4).joined(separator: "、") + " 等 \(names.count) 个应用" : names.joined(separator: "、")
-    }
-
     var confirmTitle: String {
         let size = ByteFormat.string(model.selectedItems.reduce(0) { $0 + $1.size })
         return model.selectedItems.contains(where: \.requiresPermanentDelete) ? "清理 \(size)，其中有无法撤销的项目？" : "清理 \(size)？"
     }
 
     var confirmMessage: String {
-        let permanent = model.selectedItems.filter(\.requiresPermanentDelete).count
-        var s = model.settings.cleanMode == .trash
-            ? "选中的 \(model.selectedItems.count) 项会移到废纸篓，可以在「清理记录」里撤销。"
-            : "选中的 \(model.selectedItems.count) 项会被直接删除，无法恢复。"
-        if permanent > 0 {
-            s += "\n废纸篓里的 \(permanent) 项会被永久删除，之前清理记录里的这些文件也将无法撤销。"
+        let items = model.selectedItems
+        let simulators = items.filter { $0.category == .simulator }.count
+        let trash = items.filter { $0.requiresPermanentDelete && $0.category != .simulator }.count
+        let normal = items.count - simulators - trash
+        var lines: [String] = []
+        if normal > 0 {
+            lines.append(model.settings.cleanMode == .trash
+                ? "\(normal) 项会移到废纸篓，可以在「清理记录」里撤销。"
+                : "\(normal) 项会被直接删除，无法恢复。")
         }
-        return s
+        if simulators > 0 { lines.append("\(simulators) 项模拟器数据会直接清空，无法撤销。") }
+        if trash > 0 { lines.append("废纸篓里的 \(trash) 项会被永久删除，之前清理记录里的这些文件也将无法撤销。") }
+        return lines.joined(separator: "\n")
+    }
+}
+
+/// 一组条目：勾选、名称、说明、大小，展开看明细。建议和分类共用
+private struct ItemGroup: View {
+    @Environment(AppModel.self) private var model
+    var id: String
+    var title: String
+    var detail: String
+    var symbol: String
+    var items: [CleanItem]
+    @Binding var expanded: Set<String>
+
+    var body: some View {
+        let paths = Set(items.map(\.path))
+        let selected = paths.intersection(model.selection)
+        let selectedSize = items.filter { selected.contains($0.path) }.reduce(0) { $0 + $1.size }
+        DisclosureGroup(isExpanded: Binding(
+            get: { expanded.contains(id) },
+            set: { if $0 { expanded.insert(id) } else { expanded.remove(id) } }
+        )) {
+            ForEach(items) { item in
+                ItemRow(item: item, isOn: Binding(
+                    get: { model.selection.contains(item.path) },
+                    set: { if $0 { model.selection.insert(item.path) } else { model.selection.remove(item.path) } }
+                ))
+            }
+        } label: {
+            HStack(spacing: 10) {
+                Toggle(isOn: Binding(
+                    get: { !selected.isEmpty },
+                    set: { on in
+                        // 整组勾选时只勾能放心删的；全都要确认的，才由这一下全选
+                        let safe = Set(items.filter { $0.risk == .safe }.map(\.path))
+                        if on { model.selection.formUnion(safe.isEmpty ? paths : safe) } else { model.selection.subtract(paths) }
+                    }
+                )) { Text(title) }
+                .toggleStyle(.checkbox)
+                .labelsHidden()
+                Image(systemName: symbol)
+                    .foregroundStyle(.tint)
+                    .frame(width: 22)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.headline)
+                    Text(detail)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+                Spacer()
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(ByteFormat.string(items.reduce(0) { $0 + $1.size }))
+                        .monospacedDigit()
+                    if selectedSize > 0 {
+                        Text("已选 \(ByteFormat.string(selectedSize))")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
+                }
+            }
+            .padding(.vertical, 4)
+        }
     }
 }
 
@@ -327,6 +413,7 @@ struct ItemRow: View {
 
     /// 项目产物显示成「项目名/node_modules」，一排 node_modules 才分得清
     var title: String {
+        if let title = item.title { return title }
         guard item.category == .projectArtifact else { return item.name }
         let parent = ((item.path as NSString).deletingLastPathComponent as NSString).lastPathComponent
         return "\(parent)/\(item.name)"

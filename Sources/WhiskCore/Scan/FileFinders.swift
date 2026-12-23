@@ -86,7 +86,7 @@ public struct ProjectArtifactFinder: Sendable {
         return found.compactMap { f in
             guard let size = sizes[f.path], size > 0 else { return nil }
             let idleDays = f.projectModified.map { Int(now.timeIntervalSince($0) / 86400) }
-            let note = idleDays.map { "\(f.title) · 项目 \($0) 天未改动" } ?? f.title
+            let note = idleDays.map { $0 <= 0 ? "\(f.title) · 今天动过" : "\(f.title) · \($0) 天没动过" } ?? f.title
             return CleanItem(path: f.path, size: size, category: .projectArtifact,
                              risk: (idleDays ?? 0) >= 30 ? .safe : .caution,
                              source: "project-artifacts", isDirectory: true, modified: f.projectModified, note: note)
@@ -104,6 +104,24 @@ public struct ProjectArtifactFinder: Sendable {
             self.pruned = pruned
         }
 
+        /// 项目最近一次有动静：改过配置、重新构建过，或者提交过代码。
+        /// 只看 package.json 这类文件不够，天天写代码的项目可能几个月都不改它
+        static func lastTouched(project: String, artifact: String, markers: [String]) -> Date? {
+            func modified(_ path: String) -> Date? {
+                (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
+            }
+            var dates = (markers.map { project + "/" + $0 } + [project, artifact, project + "/Sources", project + "/src"]).compactMap(modified)
+            var folder = project
+            for _ in 0..<4 {
+                if let index = modified(folder + "/.git/index") {
+                    dates += [index] + [modified(folder + "/.git/logs/HEAD")].compactMap { $0 }
+                    break
+                }
+                folder = (folder as NSString).deletingLastPathComponent
+            }
+            return dates.max()
+        }
+
         mutating func visit(_ entry: TreeEntry, in directory: TreeDirectory) -> Bool {
             guard entry.isDirectory, directory.depth < maxDepth else { return false }
             let name = entry.name
@@ -112,10 +130,7 @@ public struct ProjectArtifactFinder: Sendable {
             if let kinds = Self.names[name] {
                 let fm = FileManager.default
                 if let kind = kinds.first(where: { k in k.markers.contains { fm.fileExists(atPath: directory.path + "/" + $0) } }) {
-                    let modified = kind.markers.compactMap {
-                        (try? fm.attributesOfItem(atPath: directory.path + "/" + $0))?[.modificationDate] as? Date
-                    }.max()
-                    found.append((path, kind.title, modified))
+                    found.append((path, kind.title, Self.lastTouched(project: directory.path, artifact: path, markers: kind.markers)))
                     return false
                 }
             }

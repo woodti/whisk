@@ -6,6 +6,7 @@ Sources/
 │   ├── Models/            CleanItem、ScanReport、JSONValue
 │   ├── Rules/             CleanRule（规则数据）和 BuiltinRules（内置规则）
 │   ├── Scan/              TreeWalker（并行遍历）、DiskUsage、JunkScanner、大文件 / 项目产物 / 空间透镜
+│   ├── Suggest/           SmartScanner（智能扫描）、SuggestionBuilder（整理成建议）、应用内缓存 / 更新包 / 下载 / 模拟器
 │   ├── Clean/             SafetyPolicy（删除前的安全闸）、Cleaner（清理与撤销）
 │   ├── Apps/              AppInventory、LeftoverFinder（卸载与残留）
 │   ├── Schedule/          ScheduledTask、ScheduleRunner（定时清理）
@@ -23,11 +24,21 @@ Sources/
 
 空间透镜统计时边走边给出目前的结果，并把下面两层的列表一起留在 `SpaceLensCache`，点进去不用再扫。
 
+### 智能建议
+
+- `SmartScanner` 先跑 `JunkScanner` 并立刻给出第一批，再逐类深入查找，每类一批，通过 `onFound` 送给界面。`PathIndex` 保证同一位置只算一次。
+- `AppCacheFinder` 只认浏览器内核固定的缓存目录名，并检查里面确实是缓存文件。应用是否在运行，看名字和 `SingletonLock` 里的进程号；锁还在又认不出是谁的，不列出来。
+- 正在运行的应用的缓存放在 `ScanReport.blocked`，不能勾选；用户点「退出并加入」、应用真的退出后才移进 `items`。
+- 更新包只有版本和已安装的完全一致才算没用。项目多久没动，看配置文件、产物和 Git 记录里最近的时间。
+- 模拟器用 `simctl erase` 清空设备、`simctl runtime delete` 删除系统镜像，都不能撤销，所以从不默认勾选。每个平台最新的系统不列出来；多条登记指向同一个文件时只算一份。
+- `SuggestionBuilder` 是纯计算：按来源分组，可放心清和需确认的分成两条，小于 50 MB 的不提。
+- `UnknownFolderFinder` 挑出规则不认识的大文件夹交给 AI。名字或里面的内容像对话、数据库、账号的，程序本体，以及正在运行的应用的数据，都不发送。AI 说能删的也只列出，不自动勾选。
+
 ## 清理流程
 
 所有清理入口（智能扫描、卸载、大文件、空间透镜、定时任务、CLI、AI 建议）最终都调用 `Cleaner.clean`：
 
-1. 每个路径先过 `SafetyPolicy.check`。
+1. 每个路径先过 `SafetyPolicy.check`（模拟器系统镜像不在个人目录，按编号交给 `simctl`）。
 2. 默认 `FileManager.trashItem` 移到废纸篓并记下废纸篓里的位置；废纸篓条目或用户选了直接删除时才 `removeItem`。
 3. 生成 `CleanRecord` 写进 `history.json`，`Cleaner.undo` 按记录放回原处。
 
@@ -38,7 +49,7 @@ Sources/
 - `AIConfig.resolve` 按 `WHISK_AI_*` → `OPENAI_*` → `DEEPSEEK_*` 的顺序从 `.env` 读配置。
 - `ChatBackend` 协议抽象了「能对话的模型」：`ChatClient`（云端或本机 OpenAI 兼容接口，本机不发密钥）和 `AppleChatClient`（Foundation Models）。`AIProvider.resolve` 按设置挑选，应用和 CLI 共用。
 - `ChatClient` 是最小的 Chat Completions 客户端，支持 SSE 流式输出、JSON 模式和列出模型。
-- `CleanAdvisor.review` 是扫描后的自动解读：按体积取前 120 项（跳过废纸篓里的），命中 `AINoteCache` 的直接用，其余按模型的批大小分批（云端并发 3 批）。
+- `CleanAdvisor.review` 是扫描后的自动解读：只看规则扫出的垃圾，按体积取前 120 项（跳过废纸篓里的），命中 `AINoteCache` 的直接用，其余按模型的批大小分批（云端并发 3 批）。
 - `CleanAdvisor` 负责组织提示词：路径里的个人目录替换为 `~`。AI 建议转成 `SelectionPatch`，只作用在扫描结果里真实存在的条目上，界面保留应用前的勾选用于撤销。AI 只能让清理更保守：它可以取消勾选，但只能勾选规则判为安全的条目。AI 不能直接删除任何东西。
 
 ## 定时清理
