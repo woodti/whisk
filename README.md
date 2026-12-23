@@ -5,7 +5,7 @@
 <h1 align="center">轻扫清理 · Whisk</h1>
 
 <p align="center">
-  一个又小又快的 Mac 清理工具。安装包 3 MB，扫一遍不到 2 秒。<br>
+  一个又小又快的 Mac 清理工具。安装包 3 MB，不到 2 秒出结果。<br>
   <sub>macOS 26+ · Apple Silicon · 免费开源</sub>
 </p>
 
