@@ -93,7 +93,7 @@ notarize() {
   fi
   local out id
   out="$(xcrun notarytool submit "$1" "${auth[@]}" --wait 2>&1)" || true
-  echo "$out" | grep -E "id:|status:" | head -4
+  echo "$out" | grep -E "id:|status:" | head -4 || true
   if ! echo "$out" | grep -q "status: Accepted"; then
     id="$(echo "$out" | sed -n 's/^ *id: //p' | head -1)"
     [ -n "$id" ] && xcrun notarytool log "$id" "${auth[@]}" >&2 || echo "$out" >&2
