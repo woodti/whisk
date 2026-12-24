@@ -166,7 +166,7 @@ whisk large         # 找大文件
 
 <p align="center">
   <img src="docs/images/wechat-group.png" width="220" alt="微信交流群二维码"><br>
-  <sub>二维码 12 月 24 日前有效。过期了可以在 <a href="https://github.com/woodti/whisk/issues">Issues</a> 里说一声，我来更新。</sub>
+  <sub>二维码过期了可以在 <a href="https://github.com/woodti/whisk/issues">Issues</a> 里说一声，我来更新。</sub>
 </p>
 
 ## 致谢
