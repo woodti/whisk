@@ -5,7 +5,7 @@
 <h1 align="center">轻扫清理 · Whisk</h1>
 
 <p align="center">
-  一个又小又快的 Mac 清理工具。安装包不到 4 MB，2 秒内出结果。<br>
+  一个又小又快的 Mac 清理工具。安装包不到 3 MB，2 秒内出结果。<br>
   <sub>macOS 26+ · Apple Silicon · 免费开源</sub>
 </p>
 
@@ -15,7 +15,7 @@
   <a href="https://github.com/woodti/whisk/releases/latest"><img src="https://img.shields.io/github/v/release/woodti/whisk?style=flat-square&color=0A84FF&label=Release" alt="Latest Release" /></a>
   <img src="https://img.shields.io/badge/macOS-26%2B%20Apple%20Silicon-111827?style=flat-square&logo=apple&logoColor=white" alt="macOS 26+ Apple Silicon" />
   <img src="https://img.shields.io/badge/Swift-Pure%20Native-F05138?style=flat-square&logo=swift&logoColor=white" alt="Pure Swift" />
-  <img src="https://img.shields.io/badge/Size-%3C4%20MB-0CA678?style=flat-square" alt="Under 4 MB" />
+  <img src="https://img.shields.io/badge/Size-%3C3%20MB-0CA678?style=flat-square" alt="Under 3 MB" />
   <img src="https://img.shields.io/badge/Apple-Notarized-0CA678?style=flat-square&logo=apple&logoColor=white" alt="Apple Notarized" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-7950F2?style=flat-square" alt="GPL-3.0 License" /></a>
   <a href="https://linux.do/"><img src="https://img.shields.io/badge/LINUX%20DO-%E6%96%B0%E7%9A%84%E7%90%86%E6%83%B3%E5%9E%8B%E7%A4%BE%E5%8C%BA-f8c12c?style=flat-square" alt="LINUX DO" /></a>
