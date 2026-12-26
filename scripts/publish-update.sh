@@ -21,7 +21,8 @@ NOTES="$(awk -v v="$VERSION" '/^## /{on=($2==v);next} on' docs/CHANGELOG.md | se
 [ -n "$NOTES" ] || { echo "docs/CHANGELOG.md has no notes for $VERSION" >&2; exit 1; }
 xcrun stapler validate -q "$DMG"
 
-SIGNATURE="$("$SIGN_UPDATE" ${SIGN_KEY_FILE:+--ed-key-file "$SIGN_KEY_FILE"} -p "$DMG")"
+if [ -n "${SIGN_KEY_FILE:-}" ]; then KEY=(--ed-key-file "$SIGN_KEY_FILE"); else KEY=(--account app.whisk.mac); fi
+SIGNATURE="$("$SIGN_UPDATE" "${KEY[@]}" -p "$DMG")"
 
 cf r2 objects put "$R2_PREFIX/$(basename "$DMG")" --bucket-name woodui-downloads \
   --content-type application/x-apple-diskimage --file "$DMG" >/dev/null

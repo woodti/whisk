@@ -74,5 +74,5 @@ Sources/
 
 - 界面层用 Sparkle（`AppUpdater`），Core 和 CLI 不依赖它。打包时只保留 arm64 和中英文，去掉沙盒才需要的 XPC 服务。
 - 更新信息在 `https://woodui.com/whisk/appcast.xml`，安装包在 `https://dl.woodui.com/whisk/`（Cloudflare R2）。GitHub Release 照常发布。
-- 更新包要通过两道校验：`Resources/update-public-key.txt` 对应的 EdDSA 签名，以及同一个 Developer ID 签名。私钥只在钥匙串里，丢了就没法再给老版本推送更新，要备份。
+- 更新包要通过两道校验：`Resources/update-public-key.txt` 对应的 EdDSA 签名，以及同一个 Developer ID 签名。私钥只在钥匙串里（账户名 `app.whisk.mac`），丢了就没法再给老版本推送更新，要备份。
 - 发版：先在 `docs/CHANGELOG.md` 写好这一版的说明，`build-app.sh` 打包公证，发 GitHub Release，再跑 `publish-update.sh` 上传安装包并生成更新信息，最后部署官网。
