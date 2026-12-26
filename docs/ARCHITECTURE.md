@@ -63,7 +63,7 @@ Sources/
 
 - `TrashReminderController` 在应用运行时每分钟看一次 `~/.Trash` 的修改时间，变了才重新统计。没有完全磁盘访问权限时读不到，不提醒。
 - 要不要提醒由 `TrashReminder.shouldRemind` 决定：达到阈值就提醒；点过「暂不清理」后，要又多出一个阈值或过 7 天。
-- 提醒是不抢焦点的 `NSPanel`。清空只删弹窗里显示过的条目，之后放进废纸篓的保留；同样经过 `SafetyPolicy` 和 `Cleaner.clean`，记进清理记录，不能撤销。
+- 提醒是不抢焦点的 `NSPanel`。清空只删弹窗里显示过的条目，之后放进废纸篓的保留；由 `TrashEmptier` 逐个删除，同样经过 `SafetyPolicy`，能看进度、能停；停下后没删到的留在废纸篓，删了一半的文件夹不能再撤销。记进清理记录，不能撤销。
 
 ## 演示目录
 

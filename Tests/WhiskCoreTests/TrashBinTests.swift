@@ -17,7 +17,7 @@ import Testing
         #expect(Set(snapshot.items.map(\.name)) == ["old.zip", "folder"])
         #expect(snapshot.size >= 150_000 && snapshot.size < 230_000)
 
-        let record = Cleaner(policy: policy).clean(snapshot.items, mode: .permanent, origin: "trash")
+        let record = await TrashEmptier(policy: policy).run(snapshot.items)
         #expect(record.failures.isEmpty)
         #expect(!home.exists(".Trash/old.zip") && !home.exists(".Trash/folder"))
         #expect(home.exists(".Trash/keep.mov"))
@@ -32,9 +32,55 @@ import Testing
         let policy = SafetyPolicy(home: home.url)
 
         let snapshot = try #require(await TrashBin.snapshot(policy: policy))
-        _ = Cleaner(policy: policy).clean(snapshot.items, mode: .permanent, origin: "trash")
+        _ = await TrashEmptier(policy: policy).run(snapshot.items)
         #expect(home.exists("Documents/report.txt"))
         #expect(await TrashBin.snapshot(policy: policy)?.items.isEmpty == true)
+    }
+
+    @Test func emptyingReportsProgressAndNeverFollowsNestedLinks() async throws {
+        let home = try FakeHome()
+        let kept = try home.file("Documents/keep/report.txt")
+        for i in 0..<300 { try home.file(".Trash/pkg/d\(i % 20)/sub/f\(i).js", bytes: 5000) }
+        try FileManager.default.createSymbolicLink(
+            atPath: home.path + "/.Trash/pkg/link", withDestinationPath: (kept as NSString).deletingLastPathComponent)
+        let policy = SafetyPolicy(home: home.url)
+        let snapshot = try #require(await TrashBin.snapshot(policy: policy))
+
+        let emptier = TrashEmptier(policy: policy)
+        let record = await emptier.run(snapshot.items)
+        #expect(record.failures.isEmpty)
+        #expect(record.freedBytes == snapshot.size)
+        #expect(emptier.freedBytes == snapshot.size)
+        #expect(!home.exists(".Trash/pkg") && home.exists("Documents/keep/report.txt"))
+    }
+
+    @Test func stoppedEmptyingKeepsTheRest() async throws {
+        let home = try FakeHome()
+        try home.file(".Trash/pkg/a.js", bytes: 5000)
+        let policy = SafetyPolicy(home: home.url)
+        let snapshot = try #require(await TrashBin.snapshot(policy: policy))
+        let emptier = TrashEmptier(policy: policy)
+        emptier.stop()
+        let record = await emptier.run(snapshot.items)
+        #expect(record.entries.isEmpty && record.failures.count == 1)
+        #expect(home.exists(".Trash/pkg/a.js"))
+    }
+
+    @Test func undeletableFileDoesNotBlockTheOthers() async throws {
+        let home = try FakeHome()
+        let locked = try home.file(".Trash/pkg/sub/locked.bin", bytes: 5000)
+        try home.file(".Trash/pkg/sub/b.bin", bytes: 5000)
+        try home.file(".Trash/other.zip", bytes: 5000)
+        #expect(chflags(locked, UInt32(UF_IMMUTABLE)) == 0)
+        defer { chflags(locked, 0) }
+        let policy = SafetyPolicy(home: home.url)
+        let snapshot = try #require(await TrashBin.snapshot(policy: policy))
+
+        let record = await TrashEmptier(policy: policy).run(snapshot.items)
+        #expect(home.exists(".Trash/pkg/sub/locked.bin"))
+        #expect(!home.exists(".Trash/pkg/sub/b.bin") && !home.exists(".Trash/other.zip"))
+        #expect(record.failures.map(\.path) == [home.path + "/.Trash/pkg"])
+        #expect(record.failures.first?.reason == NSError(domain: NSPOSIXErrorDomain, code: Int(EPERM)).localizedDescription)
     }
 
     @Test func unreadableTrashIsNotReportedAsEmpty() async throws {

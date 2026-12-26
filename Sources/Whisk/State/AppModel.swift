@@ -463,19 +463,26 @@ final class AppModel {
             }
         }
 
-        let finished = record
-        await offMain { try? HistoryStore().append(finished) }
+        await finish(record)
+        return record
+    }
+
+    private func finish(_ record: CleanRecord) async {
+        await offMain { try? HistoryStore().append(record) }
         await reloadHistory()
         lastRecord = record
         refreshSystemState()
         applyToLens(record)
-        return record
     }
 
     /// 从提醒小窗清空废纸篓。扫描结果里对应的条目一起去掉
-    func emptyTrash(_ items: [CleanItem]) async -> CleanRecord {
-        let record = await clean(items, origin: "trash", mode: .permanent)
-        let removed = Set(record.entries.map(\.originalPath))
+    func emptyTrash(_ items: [CleanItem], using emptier: TrashEmptier) async -> CleanRecord {
+        cleaning = true
+        defer { cleaning = false }
+        let record = await emptier.run(items)
+        await finish(record)
+        // 只删了一部分的还在废纸篓里
+        let removed = Set(record.entries.map(\.originalPath)).subtracting(record.failures.map(\.path))
         report?.items.removeAll { removed.contains($0.path) }
         selection.subtract(removed)
         return record

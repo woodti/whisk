@@ -9,14 +9,20 @@ import WhiskCore
 final class TrashReminderController {
     enum Phase: Equatable {
         case asking
+        /// 别的清理还没做完，排在它后面
+        case waiting
         case emptying
-        case done(freed: Int64, failed: Int)
+        case done(freed: Int64, failed: Int, stopped: Bool)
     }
 
     private(set) var phase: Phase = .asking
     /// 正在询问的内容。清空时只删这里面的，弹窗之后才放进去的不动
     private(set) var snapshot = TrashSnapshot()
+    /// 清空时已经腾出的空间
+    private(set) var freed: Int64 = 0
+    private(set) var stopping = false
 
+    @ObservationIgnored private var emptier: TrashEmptier?
     @ObservationIgnored private weak var model: AppModel?
     @ObservationIgnored private var panel: TrashReminderPanel?
     @ObservationIgnored private var timer: Timer?
@@ -70,23 +76,46 @@ final class TrashReminderController {
     }
 
     func empty() {
-        guard let model, phase == .asking, !model.cleaning else { return }
-        phase = .emptying
+        guard let model, phase == .asking else { return }
+        phase = model.cleaning ? .waiting : .emptying
+        freed = 0
+        stopping = false
         Task {
-            let shown = Set(snapshot.items.map(\.path))
-            let policy = SafetyPolicy(home: model.home, excludedPaths: model.settings.excludedPaths)
-            let latest = await offMain { await TrashBin.snapshot(policy: policy) } ?? TrashSnapshot()
-            let record = await model.emptyTrash(latest.items.filter { shown.contains($0.path) })
+            while model.cleaning, !stopping { try? await Task.sleep(for: .milliseconds(200)) }
+            guard !stopping else { dismiss(); return }
+            phase = .emptying
+
+            // 大小在弹窗时已经统计过，不再重算一遍
+            let emptier = TrashEmptier(policy: SafetyPolicy(home: model.home, excludedPaths: model.settings.excludedPaths))
+            self.emptier = emptier
+            let progress = Task {
+                while !Task.isCancelled {
+                    freed = min(emptier.freedBytes, snapshot.size)
+                    try? await Task.sleep(for: .milliseconds(100))
+                }
+            }
+            let record = await model.emptyTrash(snapshot.items, using: emptier)
+            progress.cancel()
+            self.emptier = nil
             cache = nil
             updateReminder { $0.reset() }
-            phase = .done(freed: record.freedBytes, failed: record.failures.count)
+            phase = .done(freed: record.freedBytes, failed: record.failures.count, stopped: emptier.isStopped)
             try? await Task.sleep(for: .seconds(record.failures.isEmpty ? 2.5 : 5))
-            // 有删不掉的就先不再问，免得马上又弹出来
+            // 停下了或有删不掉的就先不再问，免得马上又弹出来
             if !record.failures.isEmpty, let left = await currentSnapshot() {
                 updateReminder { $0.dismiss(size: left.size) }
             }
-            close()
+            // 淡出之后再复位，不然会闪一下「清空废纸篓？」
+            panel?.dismiss()
+            panel = nil
+            try? await Task.sleep(for: .milliseconds(300))
+            phase = .asking
         }
+    }
+
+    func stop() {
+        stopping = true
+        emptier?.stop()
     }
 
     func openTrash() {
