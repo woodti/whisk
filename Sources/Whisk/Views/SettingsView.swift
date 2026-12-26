@@ -24,12 +24,13 @@ struct SettingsView: View {
         .safeAreaBar(edge: .bottom, alignment: .trailing) {
             HelpButton(slug: helpSlug).padding(16)
         }
-        .frame(width: 560, height: 570)
+        .frame(width: 560, height: 600)
     }
 }
 
 struct GeneralSettings: View {
     @Environment(AppModel.self) private var model
+    @Environment(AppUpdater.self) private var updater
 
     var body: some View {
         @Bindable var model = model
@@ -59,6 +60,23 @@ struct GeneralSettings: View {
                 Text(model.hasFullDiskAccess
                     ? "轻扫清理在运行时才会提醒。点「暂不清理」后 7 天内不再提醒，除非又多出这么多。"
                     : "需要先在「权限」里授予完全磁盘访问权限，才能读取废纸篓的大小。")
+            }
+            if updater.isAvailable {
+                Section {
+                    LabeledContent("当前版本") {
+                        HStack {
+                            Text(updater.currentVersion).monospacedDigit()
+                            CheckForUpdatesButton(updater: updater)
+                        }
+                    }
+                    Toggle("自动检查更新", isOn: updater.binding(\.automaticallyChecksForUpdates))
+                    Toggle("自动下载并安装", isOn: updater.binding(\.automaticallyDownloadsUpdates))
+                        .disabled(!updater.automaticallyChecksForUpdates)
+                } header: {
+                    Text("软件更新")
+                } footer: {
+                    Text("每天检查一次。自动下载的新版本会在你退出轻扫清理时装好。")
+                }
             }
             LabeledContent("自定义规则") {
                 Button("在访达中显示 rules.json") {

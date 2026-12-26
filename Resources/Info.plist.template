@@ -17,5 +17,8 @@
 <key>LSRequiresNativeExecution</key><true/>
 <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
 <key>NSHighResolutionCapable</key><true/>
+<key>SUFeedURL</key><string>__FEED_URL__</string>
+<key>SUPublicEDKey</key><string>__UPDATE_PUBLIC_KEY__</string>
+<key>SUEnableAutomaticChecks</key><true/>
 <key>NSHumanReadableCopyright</key><string>© 2026 woodti · GPL-3.0</string>
 </dict></plist>

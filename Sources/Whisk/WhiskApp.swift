@@ -6,6 +6,7 @@ import SwiftUI
 struct WhiskApp: App {
     @NSApplicationDelegateAdaptor private var appDelegate: AppDelegate
     @State private var model = AppModel()
+    @State private var updater = AppUpdater()
     var body: some Scene {
         Window("轻扫清理", id: "main") {
             ContentView()
@@ -14,6 +15,9 @@ struct WhiskApp: App {
         }
         .defaultSize(width: 1040, height: 680)
         .commands {
+            CommandGroup(after: .appInfo) {
+                CheckForUpdatesButton(updater: updater)
+            }
             CleanCommands(model: model)
             HelpCommands(model: model)
         }
@@ -21,6 +25,7 @@ struct WhiskApp: App {
         Settings {
             SettingsView()
                 .environment(model)
+                .environment(updater)
         }
 
         // 只在值真的变了才写回：@Observable 对相同值的赋值也会发通知，

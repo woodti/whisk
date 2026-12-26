@@ -130,6 +130,8 @@ brew install --cask woodti/tap/whisk
 
 或者去[官网](https://woodui.com/whisk/download/)下载 DMG，拖进「应用程序」。需要 macOS 26 及以上、Apple Silicon。
 
+以后有新版本，在菜单栏「轻扫清理 › 检查更新…」里点一下就能装好。
+
 第一次打开建议在「系统设置 › 隐私与安全性 › 完全磁盘访问权限」里打开轻扫清理，不然扫不到废纸篓、邮件附件和 Safari 缓存。
 
 ## 会不会删错？

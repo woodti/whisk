@@ -69,3 +69,10 @@ Sources/
 
 - `UserHome.url` 是全应用唯一的「个人目录」入口，平时等于当前用户目录。设置环境变量 `WHISK_HOME` 后换成指定目录：扫描、卸载（只列出该目录下的 `Applications`）、设置和历史都在里面，清理移到该目录自己的 `.Trash`，不碰真实数据。
 - `scripts/make-demo-home.sh` 用 APFS 克隆生成虚构的应用、缓存和项目，README 和官网的截图都来自它。
+
+## 应用内更新
+
+- 界面层用 Sparkle（`AppUpdater`），Core 和 CLI 不依赖它。打包时只保留 arm64 和中英文，去掉沙盒才需要的 XPC 服务。
+- 更新信息在 `https://woodui.com/whisk/appcast.xml`，安装包在 `https://dl.woodui.com/whisk/`（Cloudflare R2）。GitHub Release 照常发布。
+- 更新包要通过两道校验：`Resources/update-public-key.txt` 对应的 EdDSA 签名，以及同一个 Developer ID 签名。私钥只在钥匙串里，丢了就没法再给老版本推送更新，要备份。
+- 发版：先在 `docs/CHANGELOG.md` 写好这一版的说明，`build-app.sh` 打包公证，发 GitHub Release，再跑 `publish-update.sh` 上传安装包并生成更新信息，最后部署官网。
